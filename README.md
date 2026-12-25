@@ -6,6 +6,8 @@ An open-source crypto trading terminal for Android and Windows: smart-money trac
 
 当前版本：**v3.14**
 
+官网：https://jjjj2023.github.io/chain-radar/ ｜ 下载：https://github.com/jjjj2023/chain-radar/releases
+
 ## 功能
 
 ### v3.14 新增
