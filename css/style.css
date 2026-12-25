@@ -1049,7 +1049,7 @@ table th{cursor:pointer;user-select:none}
 .ct-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line,#22314d);border-radius:10px;font-size:13px}
 .ct-row .mini-btn{margin-left:auto}
 
-/* ── v3.17 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
+/* ── v3.18 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
 #smartView{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .ct-list{max-height:min(52dvh,560px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px}
 .ct-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}

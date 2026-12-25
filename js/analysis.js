@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.17';
+  var VERSION = '3.18';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -583,7 +583,7 @@
   /* v3.7 强度校准：封顶 95，多因子共振才给高分，逆势降强度 */
   function calibrateStrength(score, agreeCount, counterTrend) {
     var raw0 = 50 + Math.abs(score || 0) / 2;
-    /* v3.17 强度校准：实盘日志 75-84 区间无区分度（大量信号挤在该段、胜率不随强度升）。
+    /* v3.18 强度校准：实盘日志 75-84 区间无区分度（大量信号挤在该段、胜率不随强度升）。
        分段压缩中段：70-85 斜率 0.65（旧78→75、旧85→80），85 以上斜率 1.1 拉开真强信号；
        默认阈值同步 78→76（约等于旧81 的信号质量），中段信号不再冒充强信号。
        回测校验：斜率0.55+阈值78 时60天0笔（过紧），故取0.65+76。 */
@@ -1051,7 +1051,7 @@
       dailyLossLimitUsd: 500, stopCooldownMs: 14400000, slippageBps: 5, fundingRate8h: 0.0001,
       confirmMs: 60000, minHoldMs: 1800000, reentryCooldownMs: 14400000,
       maxChasePct: 18, exitBand: 20, cfgVer: 316,
-      /* v3.17 实盘日志修复：做空13笔胜率30.8%→做空阈值+4（80）且确认时间翻倍；
+      /* v3.18 实盘日志修复：做空13笔胜率30.8%→做空阈值+4（80）且确认时间翻倍；
          同币9笔反复进出→同币每日最多2次、平仓后冷却4小时、亏损后8小时 */
       shortThresholdBonus: 4, shortConfirmMs: 120000, maxPerSymbolPerDay: 2,
       lossCooldownMs: 28800000,
@@ -1070,7 +1070,7 @@
     if (rawCfgVer !== 316) {
       var keep = { enabled: st.config.enabled, amountUsd: st.config.amountUsd,
         direction: st.config.direction, leverage: st.config.leverage };
-      if (rawCfgVer === 313) { /* v3.17 迁移保留用户已调参数，只升级保护项 */
+      if (rawCfgVer === 313) { /* v3.18 迁移保留用户已调参数，只升级保护项 */
         keep.threshold = st.config.threshold === 78 ? 76 : st.config.threshold; /* 旧默认78随校准同步76 */ keep.stopLossPct = st.config.stopLossPct;
         keep.takeProfitPct = st.config.takeProfitPct; keep.maxPositions = st.config.maxPositions;
       }
@@ -1147,7 +1147,7 @@
                    (ai.strength != null && ai.strength < st.config.threshold - (st.config.exitBand || 20))) &&
                    at - pos.openAt >= (st.config.minHoldMs || 0)) reason = '信号消失';
           if (reason) {
-            /* v3.17 止损/止盈按触发价封顶结算（模拟止损单）：App 关闭/价格跳空/
+            /* v3.18 止损/止盈按触发价封顶结算（模拟止损单）：App 关闭/价格跳空/
                检查间隔导致现价远超止损时，亏损封顶在止损价，不再出现止损6%却亏71%保证金。
                真实交易跳空仍可能超止损，此封顶仅模拟口径。 */
             var exitPx = t.price;
@@ -1215,7 +1215,7 @@
         if (events.length) saveSt();
         return events;
       },
-      /* v3.17 高频止损检查：只平仓不进单，App 每2秒用已有行情调用；
+      /* v3.18 高频止损检查：只平仓不进单，App 每2秒用已有行情调用；
          开App/回前台先调用结算过期持仓（按止损价封顶）。 */
       checkStops: function (tickers, at) {
         at = at || Date.now();
@@ -1284,7 +1284,7 @@
           '## 参数设置\n- 强度阈值：' + c.threshold + '\n- 单笔模拟金额：$' + c.amountUsd +
           '\n- 模拟杠杆：' + c.leverage + 'x\n- 止损/止盈：' + c.stopLossPct + '% / ' + c.takeProfitPct +
           '%\n- 最多持仓：' + c.maxPositions + '\n- 方向：' + c.direction +
-          '\n- 保护（v3.17）：做空阈值+' + (c.shortThresholdBonus || 0) + '、同币每日最多' +
+          '\n- 保护（v3.18）：做空阈值+' + (c.shortThresholdBonus || 0) + '、同币每日最多' +
           (c.maxPerSymbolPerDay || 2) + '次、平仓冷却4h/亏损后8h、止损按止损价封顶结算（模拟口径）\n\n' +
           '## 胜率总结\n- 总笔数：' + s.total + '\n- 胜率：' + s.winRate + '%（' + s.wins + ' 胜）' +
           '\n- 总盈亏：$' + s.totalPnl + '\n- 盈亏比：' + (s.profitFactor == null ? '无亏损单' : s.profitFactor) +

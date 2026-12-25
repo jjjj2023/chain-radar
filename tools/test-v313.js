@@ -4,12 +4,12 @@ const A=require('../js/analysis.js');
 let n=0; function ok(c,m){assert(c,m);n++;}
 function mem(seed){const m=Object.assign({},seed||{});return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;},_m:m};}
 const d=A.defaultAutoSimConfig();
-ok(d.threshold===78&&d.stopLossPct===6&&d.takeProfitPct===12&&d.maxPositions===2,'new defaults');
+ok(d.threshold===76&&d.stopLossPct===6&&d.takeProfitPct===12&&d.maxPositions===2,'new defaults');
 ok(d.confirmMs===60000&&d.minHoldMs===1800000&&d.maxChasePct===18,'filters default');
 // migration old config
 const old=mem({'chainradar.autosim.v1':JSON.stringify({config:{enabled:true,threshold:70,stopLossPct:3,takeProfitPct:6,amountUsd:200,direction:'做多'},positions:[],trades:[],equity:10000,peak:10000,curve:[]})});
 const s1=A.createAutoSim(old);
-ok(s1.config().threshold===78&&s1.config().amountUsd===200&&s1.config().enabled===true&&s1.config().direction==='做多','migration keeps user fields');
+ok(s1.config().threshold===76&&s1.config().amountUsd===200&&s1.config().enabled===true&&s1.config().direction==='做多','migration keeps user fields');
 // chase filter: +30% no entry even after confirm
 const s2=A.createAutoSim(mem()); s2.setConfig({enabled:true});
 const hot=[{symbol:'HOT',price:100,change:30,volume:1e9,high:101,low:70}];

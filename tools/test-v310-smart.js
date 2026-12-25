@@ -79,7 +79,7 @@ async function main() {
     assert.strictEqual(p.strictCount, 25);
     assert.strictEqual(p.smartTotal, 25);
     assert.strictEqual(p.tier, 'strict');
-    assert.deepStrictEqual(p.tierCounts, { strict: 20, relaxed: 0, positive: 0, fallback: 0 });
+    assert.deepStrictEqual(p.tierCounts, { strict: 20, relaxed: 0, positive: 0, week: 0, active: 0, fallback: 0 });
     assert.strictEqual(p.tierNote, '严格聪明钱25个，取月盈亏前20个');
     assert.strictEqual(p.addresses[0], addr(25), '档内按月盈亏降序');
     assert.strictEqual(rows.map(r => r.address).join(','), before, '不改入参顺序');
@@ -91,7 +91,7 @@ async function main() {
     const p = Smart.pickSmartPool(rows, 20);
     assert.strictEqual(p.poolSize, 20);
     assert.strictEqual(p.strictCount, 3);
-    assert.deepStrictEqual(p.tierCounts, { strict: 3, relaxed: 17, positive: 0, fallback: 0 });
+    assert.deepStrictEqual(p.tierCounts, { strict: 3, relaxed: 17, positive: 0, week: 0, active: 0, fallback: 0 });
     assert.strictEqual(p.tier, 'relaxed');
     assert.strictEqual(p.tierNote, '严格聪明钱3个+放宽补足至20个');
     assert.strictEqual(new Set(p.addresses).size, 20, '地址不重复');
@@ -108,7 +108,7 @@ async function main() {
     ];
     const p = Smart.pickSmartPool(rows, 5);
     assert.deepStrictEqual(p.addresses, [addr(1), addr(2), addr(3), addr(4), addr(5)]);
-    assert.deepStrictEqual(p.tierCounts, { strict: 1, relaxed: 1, positive: 1, fallback: 2 });
+    assert.deepStrictEqual(p.tierCounts, { strict: 1, relaxed: 1, positive: 1, week: 0, active: 0, fallback: 2 });
     assert.strictEqual(p.tier, 'fallback');
     assert.ok(/含月盈亏前列兜底2个/.test(p.tierNote), p.tierNote);
   });
@@ -119,7 +119,7 @@ async function main() {
       row(3, 100000, 10000, 0.0099),
       row(4, 100000, 0, 0),          // 月盈亏=0 不算 positive，落兜底
     ], 4);
-    assert.deepStrictEqual(p.tierCounts, { strict: 1, relaxed: 1, positive: 1, fallback: 1 });
+    assert.deepStrictEqual(p.tierCounts, { strict: 1, relaxed: 1, positive: 1, week: 0, active: 0, fallback: 1 });
   });
   check('可用地址不足目标 / 空 / 脏数据 / 去重 / 默认20', () => {
     const p = Smart.pickSmartPool([row(1, 500000, 30000, 0.05), row(2, 500000, 20000, 0.05)], 20);
@@ -158,7 +158,7 @@ async function main() {
         tier: 'relaxed', tierNote: '严格聪明钱3个+放宽补足至20个',
       });
     assert.deepStrictEqual(r.sampleInfo.tierCounts,
-      { strict: 3, relaxed: 17, positive: 0, fallback: 0 });
+      { strict: 3, relaxed: 17, positive: 0, week: 0, active: 0, fallback: 0 });
     assert.ok(/严格聪明钱3个\+放宽补足至20个/.test(r.note), r.note);
     const fillsCalls = fetchCalls.filter(u => u.indexOf('leaderboard') === -1).length;
     assert.strictEqual(fillsCalls, 20, '每地址一次成交请求（并发4+缓存），不新增量级');
@@ -172,7 +172,7 @@ async function main() {
   check('sampleInfo 透传为 sample.coverage，活跃3个结论明说打折', () => {
     const sampleInfo = {
       requested: 20, poolSize: 20, strictCount: 3, activeAddresses: 3,
-      tier: 'relaxed', tierCounts: { strict: 3, relaxed: 17, positive: 0, fallback: 0 },
+      tier: 'relaxed', tierCounts: { strict: 3, relaxed: 17, positive: 0, week: 0, active: 0, fallback: 0 },
       tierNote: '严格聪明钱3个+放宽补足至20个',
     };
     const r = V.buildActivity({ actions: [act(1), act(2), act(3)], now, sampleInfo });
