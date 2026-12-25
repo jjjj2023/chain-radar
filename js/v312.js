@@ -12,7 +12,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.14';
+  var VERSION = '3.15';
 
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -614,7 +614,8 @@
     { title: '默认模拟，真实默认关', text: '自动跟单与下单默认模拟，真实下单需手动开启并二次确认；密钥只存本机。先模拟跑出样本再考虑其他。' }
   ];
   var CHANGELOG = [
-{ version: '3.14', date: '2026-12-25', items: ['链上DEX数据源（DexScreener/GeckoTerminal）补充备份+偏差校验+新鲜度标注','信号多周期共振门槛与成绩单反馈调参（回测驱动，不承诺收益）','底部导航精简为5个高频入口，低频收进我的/更多，推荐路径','机构级质感：Ctrl+K命令面板、工作区保存恢复、表格排序密度、状态栏新鲜度、骨架屏与数字等宽'] },
+{ version: '3.15', date: '2026-12-25', items: ['新增飞机群组入口：「我的」页纸飞机按钮点我加入，官网同步'] },
+    { version: '3.14', date: '2026-12-25', items: ['链上DEX数据源（DexScreener/GeckoTerminal）补充备份+偏差校验+新鲜度标注','信号多周期共振门槛与成绩单反馈调参（回测驱动，不承诺收益）','底部导航精简为5个高频入口，低频收进我的/更多，推荐路径','机构级质感：Ctrl+K命令面板、工作区保存恢复、表格排序密度、状态栏新鲜度、骨架屏与数字等宽'] },
 
     { version: '3.13', date: '2026-12-25', items: ['自动模拟收紧：阈值78、入场确认60秒、追涨过滤、最小持仓与冷却（回测旧362笔36.2%/-$252 → 新42笔40.5%/+$8，样本有限不承诺）','大额提醒门槛默认$800K','数据缺失明示降级'] },
     { version: '3.12', date: '2026-12-25', items: [
