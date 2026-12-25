@@ -28,7 +28,7 @@ const sum = store.summarize(7000);
 ok(/最优先处理/.test(sum.conclusion) && sum.fixOrder.length === 5, '总结结论+修复顺序');
 ok(sum.fixOrder[0].severity === '严重' && !!sum.fixOrder[0].cause && !!sum.fixOrder[0].workaround, '修复顺序含原因/绕过');
 const bugMd = A.bugMarkdown(store, { device: '安卓 · test@example.com', exportedAt: 7000 });
-['App：链上雷达 ChainRadar v3.17', '设备/系统', '时间范围', '问题清单', '严重', '图表', '次数：2',
+['App：链上雷达 ChainRadar v3.19', '设备/系统', '时间范围', '问题清单', '严重', '图表', '次数：2',
  '可能原因', '临时绕过', '给 Amani 的指令清单', '先修严重 Bug', '打包 Windows 单文件 exe + 安卓 APK',
  '截图自查'].forEach(x => ok(bugMd.includes(x), 'Bug导出含 ' + x));
 ['SECRET123456', 'OTHER999', 'abc123', 'a'.repeat(64), 'test@example.com',

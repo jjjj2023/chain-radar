@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.18';
+  var VERSION = '3.19';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -1664,39 +1664,98 @@
     ];
   }
 
-  /* ── v3.3 做多/做空信号提醒器：阈值+自选过滤+冷却防重复，设置持久化 ── */
+  /* ── v3.19 监控提醒：默认全行情扫描所有币种异动/信号（Chen 纠正：要全行情，
+   * 不是只盯K线图里单一货币）。单币监控保留为可选模式（K线图内「监控此币」），
+   * 自选监控为中间档。三种模式区别在UI标注清楚。 ── */
   var SIGNAL_ALERT_KEY = 'chainradar.signalAlert.v1';
+  var ALERT_SCOPES = {
+    all: { label: '全行情监控（默认）', desc: '扫描全部币种，异动/信号达标就提醒，不用打开某个币的K线图；币多提醒也多，靠阈值+冷却防刷屏' },
+    watch: { label: '自选监控', desc: '只扫自选列表里的币，提醒比全行情少' },
+    single: { label: '单币监控（可选）', desc: '只盯监控列表里单独添加的币（K线图内点「监控此币」添加），其他币再异动也不提醒' }
+  };
   function defaultSignalAlertConfig() {
-    return { enabled: true, scope: 'watch', threshold: 75, cooldownMin: 60,
-      banner: true, sound: true, vibrate: true, systemNotify: true };
+    return { enabled: true, scope: 'all', threshold: 75, cooldownMin: 60,
+      banner: true, sound: true, vibrate: true, systemNotify: true,
+      anomalyOn: true, anomalyMovePct: 3, anomalyRapidPct: 1.5, scopeV319: true };
+  }
+  function normMonitor(m) {
+    if (!m || !m.symbol) return null;
+    return { symbol: String(m.symbol).toUpperCase(), period: m.period || '1h',
+      enabled: m.enabled !== false, priceOn: m.priceOn !== false,
+      signalOn: m.signalOn !== false, anomalyOn: m.anomalyOn !== false,
+      basePrice: num(m.basePrice), lastPrice: num(m.lastPrice), lastAt: m.lastAt || 0,
+      addedAt: m.addedAt || Date.now() };
   }
   function createSignalAlerter(storage, key) {
     storage = storage || defaultStorage(); key = key || SIGNAL_ALERT_KEY;
     var st;
     try { st = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { st = null; }
-    if (!st || !st.config) st = { config: defaultSignalAlertConfig(), last: {}, history: [] };
+    if (!st || !st.config) st = { config: defaultSignalAlertConfig(), last: {}, history: [], monitors: [] };
+    if (!Array.isArray(st.monitors)) st.monitors = [];
+    st.monitors = st.monitors.map(normMonitor).filter(Boolean);
+    /* v3.19 迁移：旧默认 watch 改为全行情 all（Chen 明确要全行情）；迁移后用户
+     * 自己改的模式以 scopeV319 标记保留，不再被覆盖。 */
+    if (!st.config.scopeV319) { st.config.scope = 'all'; st.config.scopeV319 = true; }
+    st.config = Object.assign(defaultSignalAlertConfig(), st.config);
     function saveSt() { try { storage.setItem(key, JSON.stringify(st)); } catch (e) {} }
+    saveSt();
+    function findMonitor(sym) {
+      sym = String(sym || '').toUpperCase();
+      return st.monitors.filter(function (m) { return m.symbol === sym; })[0] || null;
+    }
     return {
       config: function () { return Object.assign({}, st.config); },
       setConfig: function (cfg) {
         st.config = Object.assign(defaultSignalAlertConfig(), st.config, cfg || {});
         st.config.threshold = clampN(st.config.threshold, 55, 95);
         st.config.cooldownMin = clampN(st.config.cooldownMin, 1, 1440);
-        if (['watch', 'all'].indexOf(st.config.scope) < 0) st.config.scope = 'watch';
+        st.config.anomalyMovePct = clampN(st.config.anomalyMovePct, 0.5, 30);
+        st.config.anomalyRapidPct = clampN(st.config.anomalyRapidPct, 0.3, 20);
+        if (!ALERT_SCOPES[st.config.scope]) st.config.scope = 'all';
+        st.config.scopeV319 = true;
         saveSt(); return this.config(); },
       history: function () { return st.history.slice(); },
       clearHistory: function () { st.history = []; st.last = {}; saveSt(); },
-      /* tickers 与行情/自动模拟同口径 scoreDirection；返回本轮新触发提醒 */
+      /* 单币监控列表（可选模式）：增删切换 */
+      monitors: function () { return st.monitors.map(function (m) { return Object.assign({}, m); }); },
+      isMonitored: function (sym) { var m = findMonitor(sym); return !!(m && m.enabled); },
+      addMonitor: function (sym, period, price) {
+        sym = String(sym || '').toUpperCase(); if (!sym) return null;
+        var m = findMonitor(sym);
+        if (m) { m.enabled = true; if (period) m.period = period; }
+        else { m = normMonitor({ symbol: sym, period: period, basePrice: price,
+          lastPrice: price, lastAt: Date.now() }); st.monitors.push(m); }
+        if (price != null && m.basePrice == null) m.basePrice = price;
+        saveSt(); return Object.assign({}, m); },
+      removeMonitor: function (sym) {
+        sym = String(sym || '').toUpperCase();
+        var n = st.monitors.length;
+        st.monitors = st.monitors.filter(function (m) { return m.symbol !== sym; });
+        saveSt(); return st.monitors.length < n; },
+      toggleMonitor: function (sym, period, price) {
+        var m = findMonitor(sym);
+        if (m && m.enabled) { m.enabled = false; saveSt(); return { monitored: false, monitor: Object.assign({}, m) }; }
+        return { monitored: true, monitor: this.addMonitor(sym, period, price) }; },
+      setMonitorOpts: function (sym, opts) {
+        var m = findMonitor(sym); if (!m) return null;
+        ['enabled', 'priceOn', 'signalOn', 'anomalyOn'].forEach(function (k) {
+          if (opts && opts[k] != null) m[k] = !!opts[k]; });
+        if (opts && opts.period) m.period = opts.period;
+        saveSt(); return Object.assign({}, m); },
+      /* 全行情/自选/单币统一信号扫描；tickers 为全部行情列表 */
       check: function (tickers, watchlist, at) {
         at = at || Date.now();
         if (!st.config.enabled) return [];
         var watch = {};
         (watchlist || []).forEach(function (s) { watch[String(s).toUpperCase()] = 1; });
+        var single = {};
+        st.monitors.forEach(function (m) { if (m.enabled && m.signalOn) single[m.symbol] = 1; });
         var out = [];
         (tickers || []).forEach(function (t) {
           if (!t || !t.symbol) return;
           var sym = String(t.symbol).toUpperCase();
           if (st.config.scope === 'watch' && !watch[sym]) return;
+          if (st.config.scope === 'single' && !single[sym]) return;
           var ai = scoreDirection(t);
           if (ai.strength == null || ai.strength < st.config.threshold) return;
           var k = sym + ':' + ai.direction;
@@ -1705,12 +1764,53 @@
           var top = ai.factors.slice().sort(function (a, b) {
             return Math.abs(b.contribution) - Math.abs(a.contribution); })[0];
           var rec = { symbol: sym, direction: ai.direction, strength: ai.strength,
-            score: ai.score, price: t.price, time: at,
+            score: ai.score, price: t.price, time: at, scope: st.config.scope,
             basis: top ? top.label + ' ' + top.value + '，' + top.basis : ai.direction + '强度达标' };
           out.push(rec); st.history.unshift(rec);
         });
         if (out.length) { st.history = st.history.slice(0, 100); saveSt(); }
         return out.sort(function (a, b) { return b.strength - a.strength; });
+      },
+      /* 全行情异动扫描：所有币 24h 涨跌/短时急动达标提醒（默认全行情模式）；
+       * 单币模式只查监控列表且 anomalyOn 的币。冷却防刷屏。 */
+      checkAnomalies: function (tickers, watchlist, at) {
+        at = at || Date.now();
+        if (!st.config.enabled || st.config.anomalyOn === false) return [];
+        var watch = {};
+        (watchlist || []).forEach(function (s) { watch[String(s).toUpperCase()] = 1; });
+        var single = {};
+        st.monitors.forEach(function (m) { if (m.enabled && m.anomalyOn) single[m.symbol] = m; });
+        var out = [], dirty = false;
+        (tickers || []).forEach(function (t) {
+          if (!t || !t.symbol || !(t.price > 0)) return;
+          var sym = String(t.symbol).toUpperCase();
+          if (st.config.scope === 'watch' && !watch[sym]) return;
+          if (st.config.scope === 'single' && !single[sym]) return;
+          var chg = num(t.changePct); if (chg == null) chg = num(t.change24hPct);
+          var reasons = [];
+          if (chg != null && Math.abs(chg) >= st.config.anomalyMovePct * 2)
+            reasons.push('24h' + (chg >= 0 ? '涨' : '跌') + Math.abs(chg).toFixed(1) + '%');
+          var m = single[sym];
+          if (m && m.basePrice > 0) {
+            var mv = (t.price - m.basePrice) / m.basePrice * 100;
+            if (Math.abs(mv) >= st.config.anomalyMovePct) {
+              reasons.push('自监控价' + (mv >= 0 ? '涨' : '跌') + Math.abs(mv).toFixed(1) + '%');
+              m.basePrice = t.price; dirty = true;
+            }
+          }
+          if (m) { m.lastPrice = t.price; m.lastAt = at; dirty = true; }
+          if (!reasons.length) return;
+          var k = 'anom:' + sym;
+          if (st.last[k] && at - st.last[k] < st.config.cooldownMin * 60000) return;
+          st.last[k] = at;
+          var rec = { symbol: sym, direction: chg != null && chg < 0 ? '做空' : '做多',
+            strength: Math.min(99, 60 + Math.round(Math.abs(chg || 0))), price: t.price,
+            time: at, scope: st.config.scope, type: 'anomaly',
+            basis: '异动：' + reasons.join(' · ') + ' · 现价 ' + t.price };
+          out.push(rec); st.history.unshift(rec);
+        });
+        if (out.length || dirty) { st.history = st.history.slice(0, 100); saveSt(); }
+        return out;
       }
     };
   }
@@ -1914,7 +2014,7 @@
     FIXED_ISSUES: FIXED_ISSUES, calibrateStrength: calibrateStrength, trendStateAt: trendStateAt,
     buildChartContext: buildChartContext, explainChartContext: explainChartContext,
     chartContextPrompt: chartContextPrompt,
-    defaultSignalAlertConfig: defaultSignalAlertConfig, INDICATOR_PRESETS: INDICATOR_PRESETS };
+    defaultSignalAlertConfig: defaultSignalAlertConfig, ALERT_SCOPES: ALERT_SCOPES, INDICATOR_PRESETS: INDICATOR_PRESETS };
   global.CRAnalysis = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

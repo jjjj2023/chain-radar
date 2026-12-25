@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.18 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.19 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="dns-prefetch" href="https://api.hyperliquid.xyz">
@@ -54,7 +54,7 @@
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.18</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.19</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -237,6 +237,7 @@
           </select>
         </label>
         <span class="marker-cnt num" id="markerCnt"></span>
+        <button class="bar-btn" id="btnMonitorCoin" title="单币监控（可选）：只盯当前币种的价格/信号/异动。默认是全行情监控，扫所有币种"><span id="btnMonitorCoinTx">监控此币</span></button>
         <button class="bar-btn kopt-entry" id="btnKlineOpt" title="K线优化版块：时机标注与做多做空提醒设置"><span>K线优化</span></button>
         <label class="bar-label ai-sig-toggle" title="K线上叠加 AI 买入/卖出·做多/做空提示标记，点标记看解释；仅供参考不承诺收益"><input type="checkbox" id="chkAiSignals" checked> AI买卖提示</label>
         <label class="bar-label" title="聪明钱/巨鲸开平仓标记层，与AI标注分开开关，点标记看地址与金额"><input type="checkbox" id="chkSmartLayer" checked> 聪明钱标记</label>
@@ -251,6 +252,7 @@
         <button class="bar-btn" id="btnHotkeys" title="快捷键帮助（?）"><span>快捷键</span></button>
       </div>
 
+      <div class="coin-monitor-bar" id="coinMonitorBar"></div>
       <div class="live-sig-bar" id="liveSigBar" hidden></div>
       <div class="ohlc num" id="ohlcReadout">滚轮缩放 · 拖动平移 · 双击复位；标记为巨鲸/聪明钱开平仓点位</div>
 
@@ -334,7 +336,7 @@
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.18</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.19</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -510,7 +512,7 @@
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.18 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.19 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -539,7 +541,7 @@
 <aside id="agentDrawer" aria-label="Amani 智能体">
   <div class="drawer-head">
     <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.18</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.19</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
     <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
   <div class="agent-status num">

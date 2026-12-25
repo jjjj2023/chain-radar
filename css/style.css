@@ -1049,7 +1049,7 @@ table th{cursor:pointer;user-select:none}
 .ct-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line,#22314d);border-radius:10px;font-size:13px}
 .ct-row .mini-btn{margin-left:auto}
 
-/* ── v3.18 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
+/* ── v3.19 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
 #smartView{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .ct-list{max-height:min(52dvh,560px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px}
 .ct-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
@@ -1065,3 +1065,12 @@ table th{cursor:pointer;user-select:none}
   body[data-mtab="smart"] .tbl-wrap{max-height:60dvh;overflow:auto;-webkit-overflow-scrolling:touch}
   .ct-list{max-height:50dvh}
 }
+
+/* ── v3.19 全行情监控条 + 单币监控列表 ── */
+.coin-monitor-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;font-size:12px;border-bottom:1px solid var(--border,#223)}
+.cm-mode{color:var(--muted,#9aa)} .cm-mode.cm-all{color:#ffd54a;font-weight:600}
+.cm-list{display:flex;flex-wrap:wrap;gap:6px}
+.cm-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border,#334);border-radius:999px;padding:2px 6px}
+.cm-chip.on{border-color:#ffd54a} .cm-chip.off{opacity:.45}
+.cm-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:12px;padding:2px 3px;min-height:28px}
+#btnMonitorCoin{min-height:36px}

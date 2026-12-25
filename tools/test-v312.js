@@ -24,7 +24,7 @@ const up = candles(200);
 const down = candles(200, (i, p) => p * 0.998);
 const chop = candles(200, (i) => 100 + Math.sin(i / 5) * 3);
 
-ok('version 3.13', () => assert.strictEqual(V.version, '3.17'));
+ok('version 3.13', () => assert.strictEqual(V.version, '3.19'));
 ok('periodTrend up偏多 down偏空', () => {
   assert.ok(V.periodTrend(up).score > 25);
   assert.ok(V.periodTrend(down).score < -25);
@@ -149,10 +149,10 @@ ok('riskRadar 极端费率/清算/波动/转账降级不编造', () => {
 });
 ok('配套数据：引导5步/日志/百科5条/反馈模板', () => {
   assert.strictEqual(V.ONBOARD_STEPS.length, 5);
-  assert.strictEqual(V.CHANGELOG[0].version, '3.17');
+  assert.strictEqual(V.CHANGELOG[0].version, '3.19');
   assert.strictEqual(Object.keys(V.HELP_ENTRIES).length, 5);
   const md = V.feedbackMarkdown({ category: 'Bug', context: 'BTC', text: '参谋按钮没反应' }, { time: 't' });
-  assert.ok(md.includes('v3.17') && md.includes('参谋按钮'));
+  assert.ok(md.includes('v3.19') && md.includes('参谋按钮'));
 });
 ok('性能计量 p95/长任务/渲染门', () => {
   let t = 1000;
@@ -174,12 +174,12 @@ ok('接线：index/app/css 含参谋/聪明钱2.0/引导/反馈/日志入口', (
   const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
   assert.ok(html.includes('data-btab="advisor"') && html.includes('id="bp-advisor"'));
   assert.ok(html.includes('id="smart2"') && html.includes('js/v312.js'));
-  assert.ok(html.includes('v3.17'));
+  assert.ok(html.includes('v3.19'));
   ['renderAdvisor', 'renderSmart2', 'showOnboarding', 'openChangelog', 'openFeedback',
    'currentSignalBacktest', 'recordConsensusSnapshot', 'tip-benefits'].forEach(k =>
     assert.ok(app.includes(k), k));
   assert.ok(css.includes('.grade-badge') && css.includes('.onboard-card'));
-  assert.ok(app.includes('ChainRadar v3.17'));
+  assert.ok(app.includes('ChainRadar v3.19'));
 });
 ok('解锁密码哈希未改动', () => {
   assert.strictEqual(A.TIP_PASSWORD_SHA256,

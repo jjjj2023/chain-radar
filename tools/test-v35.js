@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const A = require('../js/analysis.js'), D = require('../js/data.js');
 let pass = 0, fail = 0;
 const ok = (n, c) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n); };
-ok('version 3.6', A.version === '3.17');
+ok('version 3.6', A.version === '3.19');
 
 // 请求闸门：TTL / 去重 / 缓存 / 400 黑名单 / 429 退避暂停
 const T = D._test;
@@ -79,7 +79,7 @@ ok('cache expires', !T.gateCheck(kCache, 'https://api.gateio.ws/api/v4/spot/cand
   ok('no unguarded onclick bindings', unguarded.length === 0);
   ok('onEl guard helper + renderMine guarded', app.includes('function onEl') && app.includes("onEl('mineGoBug'"));
   ok('polling slowed', app.includes('Math.max(20, settings.refreshSec') && app.includes('Math.max(60, settings.agentIntervalSec'));
-  ok('version shown 3.6', app.includes('ChainRadar v3.17') && html.includes('ChainRadar v3.17'));
+  ok('version shown 3.6', app.includes('ChainRadar v3.19') && html.includes('ChainRadar v3.19'));
   const smart = fs.readFileSync(path.join(__dirname, '../js/smart.js'), 'utf8');
   ok('smart gate dedupe+pause', smart.includes('_piInflight') && smart.includes('_piPauseUntil'));
   // 聪明钱纯黑修复 + 缓存降级静态断言

@@ -3,7 +3,7 @@ const smart=fs.readFileSync(__dirname+'/../js/smart.js','utf8');
 const app=fs.readFileSync(__dirname+'/../js/app.js','utf8');
 const css=fs.readFileSync(__dirname+'/../css/style.css','utf8');
 const html=fs.readFileSync(__dirname+'/../index.html','utf8');
-ok('version badge 3.17',()=>assert.ok(html.includes('ver-badge">v3.17')));
+ok('version badge 3.19',()=>assert.ok(html.includes('ver-badge">v3.19')));
 ok('fills concurrency2+retry+queue',()=>{
   assert.ok(smart.includes('mapLimit(uniq, 2'));assert.ok(smart.includes('fetchFillsRetry'));
   assert.ok(smart.includes('限流暂停改为排队等待'));assert.ok(!smart.includes('Math.min(600000'));
@@ -19,10 +19,10 @@ ok('copy list scroll + page scroll',()=>{
   assert.ok(css.includes('touch-action:pan-y'));
 });
 ok('search box + guide',()=>{
-  assert.ok(app.includes('id="ctSearch"')&&app.includes('搜自选带单员：昵称 / UID / 0x地址'));
+  assert.ok(app.includes('id="ctSearch"')&&app.includes('搜带单员：中文名 / 拼音首字母 / UID / 0x地址'));
   assert.ok(app.includes('添加自选带单员')&&app.includes('data-ct-search'));
   assert.ok(app.includes('如何自己在其他平台找到带单员'));
   assert.ok(app.includes('币安')&&app.includes('欧易 OKX')&&app.includes('Bybit'));
   assert.ok(app.includes('胜率≥55%')&&app.includes('最大回撤')&&app.includes('跟单人数'));
 });
-console.log('v317 tests passed:',n);
+console.log('v318 tests passed:',n);
