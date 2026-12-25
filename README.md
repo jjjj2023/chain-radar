@@ -4,7 +4,7 @@
 
 An open-source crypto trading terminal for Android and Windows: smart-money tracking, AI chart interpretation, real-time long/short signals, paper trading and risk-controlled copy trading.
 
-当前版本：**v3.10**
+当前版本：**v3.11**
 
 ## 功能
 
