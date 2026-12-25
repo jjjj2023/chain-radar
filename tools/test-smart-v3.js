@@ -17,7 +17,7 @@ async function main() {
     ['getLeaderboard', 'getAddressProfile', 'getWhaleMarkers', 'getConsensus',
      'getLiquidationHeatmap', 'classifyAddress', 'checkAlerts', 'exportWatchlist',
      'importWatchlist'].forEach(k => assert.strictEqual(typeof Smart[k], 'function', k));
-    assert.strictEqual(Smart.version, '3.12');
+    assert.strictEqual(Smart.version, '3.14');
     assert.ok(global.CRSmart && global.Intelligence);
   });
 

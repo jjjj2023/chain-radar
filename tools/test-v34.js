@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path');
 const A=require('../js/analysis.js'), D=require('../js/data.js');
 let pass=0,fail=0; const ok=(n,c)=>{c?pass++:fail++;console.log((c?'PASS ':'FAIL ')+n)};
-ok('version 3.6',A.version==='3.12');
+ok('version 3.6',A.version==='3.14');
 // fab clamp/snap
 let c=A.clampFabPos(-50,9999,100,44,412,915,66); ok('fab clamp in-screen above nav',c.x===6&&c.y===915-44-6-66);
 let s=A.snapFabEdge(60,300,100,44,412,915,66); ok('fab snap left',s.x===6&&s.y===300);
@@ -22,8 +22,8 @@ const app=fs.readFileSync(path.join(__dirname,'../js/app.js'),'utf8');
 ok('mobile chart height >=40dvh',/#chartWrap\{order:4;flex:none;height:50dvh/.test(css));
 ok('brief below chart order',/\.brief-card\{order:6/.test(css)&&/\.interpret\{order:7/.test(css));
 ok('mobile nav 7 cols',/#mobileNav\{grid-template-columns:repeat\(7,1fr\)\}/.test(css));
-ok('nav has klineopt+analysis',html.includes('data-mtab="klineopt"')&&html.includes('data-mtab="analysis"'));
-ok('version shown mine/settings',app.includes('ChainRadar v3.12')&&html.includes('ChainRadar v3.12'));
+ok('nav slim 5 primary', (html.match(/data-mtab=/g)||[]).length===6 && html.includes('data-mtab="advisor"') && app.includes('mineMoreKopt'));
+ok('version shown mine/settings',app.includes('ChainRadar v3.14')&&html.includes('ChainRadar v3.14'));
 ok('fab drag pointer+longpress+memory',app.includes('pointerdown')&&app.includes('chainradar.fab.v1')&&app.includes('snapFabEdge'));
 ok('fab settings restore',html.includes('btnFabReset')&&html.includes('data-fab="hide"'));
 console.log(`\nv3.5: ${pass} passed, ${fail} failed`); process.exit(fail?1:0);

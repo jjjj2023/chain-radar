@@ -13,11 +13,11 @@ const addr = i => '0x' + String(i).padStart(40, '0');
 const act = (o) => Object.assign({ time: NOW - 60000, coin: 'BTC', kind: 'open_long', usd: 100000, price: 100, address: addr(1) }, o);
 
 /* ---------- 导出 / 浏览器挂载 / fmtUsd ---------- */
-ok('version 3.9', V.version === '3.12');
+ok('version 3.9', V.version === '3.14');
 ok('exports', ['buildActivity', 'gradeAddress', 'detectAnomalies', 'conclusionForCoin', 'fmtUsd'].every(k => typeof V[k] === 'function'));
 const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/smartvalue.js'), 'utf8'), sandbox);
-ok('window.SmartValue mounted', sandbox.window.SmartValue && sandbox.window.SmartValue.version === '3.12');
+ok('window.SmartValue mounted', sandbox.window.SmartValue && sandbox.window.SmartValue.version === '3.14');
 ok('fmtUsd wan/yi', V.fmtUsd(900000) === '$90万' && V.fmtUsd(123456789) === '$1.23亿');
 ok('fmtUsd small/neg/null', V.fmtUsd(8000) === '$8,000' && V.fmtUsd(-50000) === '-$5万' &&
   V.fmtUsd(0) === '$0' && V.fmtUsd(null) === '--' && V.fmtUsd(undefined) === '--');
@@ -37,7 +37,7 @@ const actions = [
 const orderBefore = actions.map(a => a.kind + a.usd).join(',');
 let r = V.buildActivity({ actions, leaders, prices: { BTC: 102, ETH: 3000 }, now: NOW });
 ok('input not mutated', actions.map(a => a.kind + a.usd).join(',') === orderBefore);
-ok('version/generatedAt', r.version === '3.12' && r.generatedAt === NOW);
+ok('version/generatedAt', r.version === '3.14' && r.generatedAt === NOW);
 ok('directional flow only open', r.openLongUsd === 600000 && r.openShortUsd === 100000 && r.netUsd === 500000);
 ok('close separate, flip excluded', r.closeUsd === 550000 && r.netUsd !== 500000 + 900000 - 800000);
 ok('stance net long', r.stance === '净开多');
@@ -190,7 +190,7 @@ ok('grade null safe', g.grade === 'D' && Array.isArray(g.reasons));
 
 /* ---------- detectAnomalies 异动 + 冷却 ---------- */
 const mkActivity = (o) => Object.assign({
-  version: '3.12', generatedAt: NOW, stance: '净开多', netUsd: 100000, topCoin: 'BTC',
+  version: '3.14', generatedAt: NOW, stance: '净开多', netUsd: 100000, topCoin: 'BTC',
   biggest: { coin: 'BTC', kind: 'open_long', dirZh: '开多', usd: 100000, price: 100, address: addr(1), time: NOW - H },
   signals: [], coinStats: { BTC: { coin: 'BTC', netUsd: 100000 } }
 }, o);

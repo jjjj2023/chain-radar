@@ -2948,8 +2948,8 @@
 
   global.DataAPI = DataAPI;
   global.CRData = CRData;
-  DataAPI.version = '3.12';
-  CRData.version = '3.12';
+  DataAPI.version = '3.14';
+  CRData.version = '3.14';
   // 浏览器/WebView 自动启动实时层（allMids + 全市场强平）；Node 测试环境不自动连。
   // 如需禁用：引入 data.js 前设置 window.CR_DISABLE_AUTOSTART = true。
   if (typeof window !== 'undefined' && typeof WebSocket === 'function' &&

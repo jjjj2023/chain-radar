@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.12 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.14 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="dns-prefetch" href="https://api.hyperliquid.xyz">
 <link rel="dns-prefetch" href="https://fapi.binance.com">
+<link rel="dns-prefetch" href="https://api.dexscreener.com"><link rel="dns-prefetch" href="https://api.geckoterminal.com"><link rel="dns-prefetch" href="https://api.hyperliquid.xyz">
 </head>
 <body data-mtab="chart" data-view="terminal">
 
@@ -53,7 +54,7 @@
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.12</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.14</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -64,7 +65,7 @@
 
     <div class="top-search">
       <svg class="ic"><use href="#i-search"/></svg>
-      <input id="globalSearch" type="search" placeholder="搜索币种：BTC / 比特币 / bitebi（回车）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <input id="globalSearch" type="search" placeholder="搜索币种：输一个字母即出候选，点选直达" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       <div class="search-drop" id="searchDrop" hidden></div>
     </div>
 
@@ -110,6 +111,7 @@
         <svg class="ic"><use href="#i-search"/></svg>
         <input id="leftSearch" type="search" placeholder="筛选：BTC / 比特币 / bitebi" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       </div>
+      <div class="search-drop left-drop" id="leftDrop" hidden></div>
       <div class="ex-chips" id="exChips"></div>
       <div class="combo-filter" id="comboFilter" aria-label="组合筛选">
         <select id="cfDir" title="AI 方向"><option value="all">方向不限</option><option value="long">做多</option><option value="short">做空</option><option value="both">多空明确</option></select>
@@ -127,6 +129,7 @@
         <span id="dataSource">数据源：连接中…</span>
         <span class="num" id="updatedAt">--:--:--</span>
       </div>
+    <div id="dexCard" class="dex-card"><b>链上 DEX</b> <span class="muted small">加载中…（DexScreener/GeckoTerminal 公开链上数据）</span></div>
     </aside>
 
     <div class="splitter v" id="splitLeft" title="拖拽调整自选栏宽度，双击复位" role="separator" aria-orientation="vertical"></div>
@@ -312,6 +315,7 @@
               <option value="50000">5万</option>
               <option value="100000">10万</option>
               <option value="500000">50万</option>
+              <option value="800000">80万</option>
               <option value="1000000">100万</option>
             </select>
           </label>
@@ -329,7 +333,7 @@
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.12</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.14</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -446,9 +450,7 @@
     <button data-mtab="market"><svg class="ic"><use href="#i-list"/></svg><span>行情</span></button>
     <button data-mtab="chart" class="on"><svg class="ic"><use href="#i-chart"/></svg><span>K线</span></button>
     <button data-mtab="smart"><svg class="ic"><use href="#i-whale"/></svg><span>聪明钱</span></button>
-    <button data-mtab="klineopt"><svg class="ic"><use href="#i-gauge"/></svg><span>K线优化</span></button>
-    <button data-mtab="analysis"><svg class="ic"><use href="#i-radar"/></svg><span>AI分析</span></button>
-    <button data-mtab="order"><svg class="ic"><use href="#i-bolt"/></svg><span>下单</span></button>
+    <button data-mtab="advisor"><svg class="ic"><use href="#i-radar"/></svg><span>AI参谋</span></button>
     <button data-mtab="mine"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
   </nav>
 
@@ -507,7 +509,7 @@
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.12 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.14 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -536,7 +538,7 @@
 <aside id="agentDrawer" aria-label="Amani 智能体">
   <div class="drawer-head">
     <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.12</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.14</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
     <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
   <div class="agent-status num">
@@ -575,7 +577,7 @@
     <input id="agentInput" type="text" enterkeyhint="send" placeholder="问当前图：如「这个币能不能做多」「刚才的标注什么意思」" autocomplete="off">
     <button class="btn" type="submit">发送</button>
   </form>
-  <p class="agent-foot">v3.12 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+  <p class="agent-foot">v3.14 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
 </aside>
 
 <div id="signalBanner" hidden role="alert"></div>
@@ -592,6 +594,7 @@
 <script src="js/smartvalue.js"></script>
 <script src="js/tvpro.js"></script>
 <script src="js/v312.js"></script>
+<script src="js/v314.js"></script>
 <script src="js/edition.js"></script>
 <script src="js/app.js"></script>
 </body>

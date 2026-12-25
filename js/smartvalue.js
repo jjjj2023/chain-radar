@@ -20,7 +20,7 @@
 (function (global) {
 'use strict';
 
-var VERSION = '3.12';
+var VERSION = '3.14';
 var HOUR = 3600 * 1000;
 var DAY = 24 * HOUR;
 var FUTURE_TOLERANCE_MS = 5 * 60 * 1000; /* 时钟偏差容忍：略超 now 的动作仍算当前窗 */

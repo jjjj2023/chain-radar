@@ -4,11 +4,14 @@
 
 An open-source crypto trading terminal for Android and Windows: smart-money tracking, AI chart interpretation, real-time long/short signals, paper trading and risk-controlled copy trading.
 
-当前版本：**v3.12**
+当前版本：**v3.14**
 
 ## 功能
 
-### v3.12 新增
+### v3.14 新增
+- 自动模拟收紧与回测验证、大额提醒门槛$800K、数据缺失明示
+
+### v3.14 新增
 - **信号可信度与成绩单**：AI 标注带置信度 A/B/C/D 分级、失效条件与同类信号本地回测（胜率/样本/盈亏比/期望/回撤，亏损如实展示）
 - **AI 参谋**：多周期+聪明钱共识+资金费率+清算密集区+OI+持仓综合，一句话结论+证据链+突破/跌破剧本+模拟仓位区间
 - **聪明钱 2.0**：地址 S/A/B/C/D 分级、多地址组合跟单模拟回测、异动分级推送、共识变化时间线

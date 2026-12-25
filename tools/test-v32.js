@@ -64,7 +64,7 @@ ok(A.chartSignalMarkers(candles.slice(0, 10)).length === 0, '数据不足不标'
 const sim = A.createAutoSim(mem());
 ok(sim.config().enabled === false, '自动模拟默认关');
 sim.setConfig({ enabled: true, threshold: 65, amountUsd: 100, leverage: 3,
-  stopLossPct: 3, takeProfitPct: 6, maxPositions: 2, direction: 'both' });
+  stopLossPct: 3, takeProfitPct: 6, maxPositions: 2, direction: 'both', confirmMs: 0, minHoldMs: 0, reentryCooldownMs: 0 });
 const up = [{ symbol: 'BTC', price: 100, change: 6, volume: 5e9, high: 101, low: 94 },
             { symbol: 'ETH', price: 50, change: -6, volume: 3e9, high: 54, low: 49.5 }];
 let ev = sim.tick(up, 1000);
@@ -85,7 +85,7 @@ const md = sim.markdown({ device: '安卓 test', exportedAt: 4000 });
 ok(!/sk-|apiKey|secret/i.test(md), '反馈脱敏');
 /* 止损 */
 const sim2 = A.createAutoSim(mem());
-sim2.setConfig({ enabled: true, threshold: 60, stopLossPct: 3, takeProfitPct: 50, maxPositions: 1 });
+sim2.setConfig({ enabled: true, threshold: 60, stopLossPct: 3, takeProfitPct: 50, maxPositions: 1, confirmMs: 0, minHoldMs: 0 });
 sim2.tick([{ symbol: 'SOL', price: 100, change: 8, volume: 2e9, high: 100, low: 92 }], 1000);
 sim2.tick([{ symbol: 'SOL', price: 98.5, change: 5, volume: 2e9, high: 100, low: 92 }], 2000);
 ok(sim2.trades().length === 1 && sim2.trades()[0].reason === '触发止损' && sim2.trades()[0].pnl < 0, '止损自动平仓');

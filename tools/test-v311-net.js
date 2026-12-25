@@ -24,7 +24,7 @@ async function acheck(name, fn) {
 const netErr = () => { const e = new Error('network down'); e.code = 'NETWORK'; return e; };
 
 (async () => {
-  check('version 3.11', () => assert.strictEqual(DataAPI.version, '3.12'));
+  check('version 3.11', () => assert.strictEqual(DataAPI.version, '3.14'));
 
   await acheck('OKX 连续失败 3 次熔断打开，之后零网络本地拒绝', async () => {
     T.resetPoolCaches();
