@@ -14,7 +14,7 @@ const series = (prices, t0) => prices.map((p, i) =>
 
 /* ---------- 基础 / 数据归一 ---------- */
 ok('version 与全局导出结构', () => {
-  assert.strictEqual(T.version, '3.10');
+  assert.strictEqual(T.version, '3.12');
   assert.deepStrictEqual(T.FIB_LEVELS, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]);
   assert.ok(T.indicators && T.drawings && T.alerts && T.inertia);
   assert.strictEqual(globalThis.TVPro, T);

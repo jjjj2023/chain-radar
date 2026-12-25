@@ -8,7 +8,7 @@ const A1 = '0x' + 'a'.repeat(40), A2 = '0x' + 'b'.repeat(40), A3 = '0x' + 'c'.re
 const T0 = 1700000000000;
 
 /* ---------- 1) 标记层：动作归一化 ---------- */
-ok('version', P.version === '3.10');
+ok('version', P.version === '3.12');
 let a = P.normalizeAction({ time: T0, coin: 'BTC', dir: 'Open Long', px: 100, sz: 2, address: A1.toUpperCase() });
 ok('open_long kind/layer', a.kind === 'open_long' && a.layer === 'open' && a.actionZh === '开多');
 ok('open_long color/pos/shape', a.colorRole === 'long' && a.position === 'below' && a.shape === 'triangle_up');

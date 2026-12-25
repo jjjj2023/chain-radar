@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build 链上雷达 ChainRadar APK (v3.11, versionCode 15) without Gradle:
+# Build 链上雷达 ChainRadar APK (v3.12, versionCode 16) without Gradle:
 # CHECK_ONLY=1 ./build.sh  -> verify toolchain/compile/dex only, no final APK.
 # aapt2 + javac + d8 + zipalign + apksigner (same pattern as tv-player).
 #
@@ -86,7 +86,7 @@ echo "== compile resources =="
   --manifest AndroidManifest.xml build/res.zip \
   -A build/assets \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 15 --version-name 3.11
+  --version-code 16 --version-name 3.12
 
 echo "== compile java =="
 find src -name '*.java' > build/sources.txt

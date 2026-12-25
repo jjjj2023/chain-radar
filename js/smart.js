@@ -3558,7 +3558,7 @@ rankLeaderboard: rankLeaderboard,
 fundFlowSeries: fundFlowSeries,
 getFundFlowSeries: getFundFlowSeries,
 liquidationDistribution: liquidationDistribution,
-version: '3.11',
+version: '3.12',
 _test: { postInfo: postInfo, validatePostInfoBody: validatePostInfoBody },
 // 工具
 isValidAddress: isValidAddress,

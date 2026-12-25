@@ -1,4 +1,4 @@
-/* v3.10 子任务A：实时信号引擎（periodMs/liveTimingSignal/freshness/共振/tracker/延迟预算） */
+/* v3.11 子任务A：实时信号引擎（periodMs/liveTimingSignal/freshness/共振/tracker/延迟预算） */
 const A = require('../js/analysis.js');
 let pass = 0, fail = 0;
 const ok = (n, c) => { c ? pass++ : (fail++, console.log('FAIL', n)); };

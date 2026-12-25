@@ -7,7 +7,7 @@ function mem() { const m = {}; return { getItem: k => k in m ? m[k] : null,
   setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; }
 global.localStorage = mem();
 
-/* ── mock 交易所：还原 用户反馈的失效场景 ──
+/* ── mock 交易所：还原 Chen 反馈的失效场景 ──
  * HL: BTC/ETH 有，PEPE(错名)500、kPEPE 有，TON 空，OKXONLY/BYBITONLY/SPOTONLY 无
  * Binance现货: BTC/PEPE 有，OKXONLY/BYBITONLY 400，SPOTONLY 有
  * OKX合约: OKXONLY 有；Bybit合约: BYBITONLY 有 */

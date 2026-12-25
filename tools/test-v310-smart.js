@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* v3.10 子任务B：聪明钱样本分层扩充 + 版块 CSS 避让自测
+/* v3.11 子任务B：聪明钱样本分层扩充 + 版块 CSS 避让自测
  * node tools/test-v310-smart.js
  * 覆盖：pickSmartPool 分层挑选（严格→ROI≥1%→月盈亏为正→月盈亏前列兜底）、
  * getSmartActivity sampleInfo（mock 排行榜+成交，复刻真机严格档仅 3 个）、
