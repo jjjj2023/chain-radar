@@ -678,7 +678,7 @@ return emptyUnavailable('Hyperliquid排行榜', e.message || '排行榜暂不可
 });
 }
 
-/* 聪明钱地址池分层挑选（v3.10 纯函数，可 Node 单测）：
+/* 聪明钱地址池分层挑选（v3.11 纯函数，可 Node 单测）：
 * 真机样本只有 3 个的根源是严格门槛（账户≥10万 && 月盈亏≥1万 && 月ROI≥3%）
 * 在当前排行榜缓存里只剩个位数。改为逐级放宽补足目标数，不降低严格档优先级：
 *   strict   账户≥10万 && 月盈亏≥1万 && 月ROI≥3%（原聪明钱定义）
@@ -3558,7 +3558,7 @@ rankLeaderboard: rankLeaderboard,
 fundFlowSeries: fundFlowSeries,
 getFundFlowSeries: getFundFlowSeries,
 liquidationDistribution: liquidationDistribution,
-version: '3.10',
+version: '3.11',
 _test: { postInfo: postInfo, validatePostInfoBody: validatePostInfoBody },
 // 工具
 isValidAddress: isValidAddress,

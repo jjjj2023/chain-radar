@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.10';
+  var VERSION = '3.11';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -96,7 +96,8 @@
   var FIXED_ISSUES = [
     { pattern: /Cannot set properties of null.*onclick|renderMine/i, fixedIn: '3.5', title: '「我的」页空绑定报错' },
     { pattern: /聪明钱.*(空白|纯黑|看不见)/, fixedIn: '3.5', title: '聪明钱版块纯黑空白' },
-    { pattern: /K线.*(挤出|第一屏|看不见)/, fixedIn: '3.4', title: 'K线图被挤出第一屏' }
+    { pattern: /K线.*(挤出|第一屏|看不见)/, fixedIn: '3.4', title: 'K线图被挤出第一屏' },
+    { pattern: /(my|www)\.okx\.com.*(连接失败|请求失败|Failed to fetch)/i, fixedIn: '3.11', title: 'OKX 不可达高频重试（已熔断降级）' }
   ];
   function verCmp(a, b) { var x = String(a||'0').split('.').map(Number), y = String(b||'0').split('.').map(Number);
     for (var i = 0; i < 3; i++) { if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) - (y[i]||0); } return 0; }
@@ -696,6 +697,118 @@
     return scored.map(function (x) { return x.r; });
   }
 
+  /* ── v3.11 行情组合筛选（纯逻辑）：AI强度+成交量+涨跌幅+交易所+自选
+     自由搭配，组间 AND、组内（交易所）OR；条件可保存（调用方持久化）。
+     filter: {dir:'all|long|short|both', minStrength, minVolumeUsd,
+              changeMin, changeMax, exchanges:[], watchOnly} */
+  function normalizeComboFilter(f) {
+    f = f || {};
+    var numOr = function (v, d) { var n = Number(v); return isFinite(n) ? n : d; };
+    return {
+      dir: ['long', 'short', 'both'].indexOf(f.dir) >= 0 ? f.dir : 'all',
+      minStrength: Math.max(0, Math.min(95, numOr(f.minStrength, 0))),
+      minVolumeUsd: Math.max(0, numOr(f.minVolumeUsd, 0)),
+      changeMin: f.changeMin == null || f.changeMin === '' ? null : numOr(f.changeMin, null),
+      changeMax: f.changeMax == null || f.changeMax === '' ? null : numOr(f.changeMax, null),
+      exchanges: Array.isArray(f.exchanges) ? f.exchanges.filter(Boolean) : [],
+      watchOnly: !!f.watchOnly
+    };
+  }
+  function comboFilterActiveCount(f) {
+    f = normalizeComboFilter(f);
+    var n = 0;
+    if (f.dir !== 'all') n++;
+    if (f.minStrength > 0) n++;
+    if (f.minVolumeUsd > 0) n++;
+    if (f.changeMin != null || f.changeMax != null) n++;
+    if (f.exchanges.length) n++;
+    if (f.watchOnly) n++;
+    return n;
+  }
+  function applyComboFilter(rows, filter, watchlist) {
+    var f = normalizeComboFilter(filter);
+    if (!comboFilterActiveCount(f)) return (rows || []).slice();
+    var watch = {};
+    (watchlist || []).forEach(function (s) { watch[String(s).toUpperCase()] = 1; });
+    return (rows || []).filter(function (r) {
+      if (f.watchOnly && !watch[String(r.symbol || '').toUpperCase()]) return false;
+      if (f.exchanges.length) {
+        var src = String(r.source || '');
+        var hit = f.exchanges.some(function (ex) { return src.indexOf(ex) === 0; });
+        if (!hit) return false;
+      }
+      var vol = r.volume != null ? r.volume : r.volume24hUsd;
+      if (f.minVolumeUsd > 0 && !(vol != null && vol >= f.minVolumeUsd)) return false;
+      var chg = r.change != null ? r.change : r.change24hPct;
+      if (f.changeMin != null && !(chg != null && chg >= f.changeMin)) return false;
+      if (f.changeMax != null && !(chg != null && chg <= f.changeMax)) return false;
+      if (f.dir !== 'all' || f.minStrength > 0) {
+        var ai = scoreDirection(r);
+        if (f.dir === 'long' && ai.direction !== '做多') return false;
+        if (f.dir === 'short' && ai.direction !== '做空') return false;
+        if (f.dir === 'both' && ai.direction !== '做多' && ai.direction !== '做空') return false;
+        if (f.minStrength > 0 && !(ai.strength != null && ai.strength >= f.minStrength)) return false;
+      }
+      return true;
+    });
+  }
+  function describeComboFilter(f) {
+    f = normalizeComboFilter(f);
+    var parts = [];
+    if (f.dir === 'long') parts.push('做多');
+    if (f.dir === 'short') parts.push('做空');
+    if (f.dir === 'both') parts.push('多空明确');
+    if (f.minStrength > 0) parts.push('强度≥' + f.minStrength);
+    if (f.minVolumeUsd > 0) parts.push('24h量≥' + fmtUsd(f.minVolumeUsd));
+    if (f.changeMin != null) parts.push('涨跌≥' + f.changeMin + '%');
+    if (f.changeMax != null) parts.push('涨跌≤' + f.changeMax + '%');
+    if (f.exchanges.length) parts.push(f.exchanges.join('/'));
+    if (f.watchOnly) parts.push('仅自选');
+    return parts.length ? parts.join(' · ') : '无筛选';
+  }
+
+  /* ── v3.11 试用 + 打赏解锁（纯逻辑）──
+     试用 3 天，之后打赏至少 1 USDT（Tron TRC20）解锁正常使用。
+     打赏是自愿支持开发、非投资、不承诺收益。解锁为本机标记；
+     链上校验查 TronGrid 公开接口该地址在试用开始前 1 小时之后的
+     USDT 入账（防旧入账误解锁所有人；换设备需重新打赏/校验）。
+     不锁数据导出与 Bug 反馈。 */
+  var TIP_ADDRESS = 'TN26N48huM9Lmtsz5xscjYGPAADaAvAHsZ';
+  var TIP_MIN_USDT = 1;
+  var TIP_USDT_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+  var TRIAL_DAYS = 3;
+  /* 测试解锁密码的 SHA-256（明文不进代码/开源包，作者另行保管） */
+  var TIP_PASSWORD_SHA256 = '0b9170e244366beb02ce6ac76f8137456be717aee39f3a49c77bcdebaccf4d54';
+  function trialStatus(now, firstSeenAt, unlockedAt) {
+    now = now || Date.now();
+    if (unlockedAt) return { phase: 'unlocked', msLeft: 0, daysLeft: 0 };
+    var start = firstSeenAt || now;
+    var end = start + TRIAL_DAYS * 86400000;
+    if (now < end) return { phase: 'trial', msLeft: end - now,
+      daysLeft: Math.ceil((end - now) / 86400000), trialEndAt: end };
+    return { phase: 'expired', msLeft: 0, daysLeft: 0, trialEndAt: end };
+  }
+  /* 解析 TronGrid /v1/accounts/{addr}/transactions/trc20 返回，
+     统计 sinceMs 之后入账本地址的 USDT 总额（最小单位 6 位小数）。 */
+  function parseTronUsdtIncoming(json, address, sinceMs) {
+    var list = json && Array.isArray(json.data) ? json.data : [];
+    var total = 0, txs = [];
+    list.forEach(function (t) {
+      if (!t || t.to !== address) return;
+      var info = t.token_info || {};
+      if (info.contract_address && info.contract_address !== TIP_USDT_CONTRACT) return;
+      if (info.symbol && info.symbol !== 'USDT') return;
+      var ts = Number(t.block_timestamp) || 0;
+      if (sinceMs && ts && ts < sinceMs) return;
+      var dec = info.decimals != null ? Number(info.decimals) : 6;
+      var amt = Number(t.value) / Math.pow(10, isFinite(dec) ? dec : 6);
+      if (!isFinite(amt) || amt <= 0) return;
+      total += amt;
+      txs.push({ txid: t.transaction_id || null, amount: amt, at: ts || null, from: t.from || null });
+    });
+    return { totalUsdt: total, txs: txs, enough: total >= TIP_MIN_USDT };
+  }
+
   /* ── 浏览器运行时收集 ── */
   var store = createBugStore(defaultStorage());
   function installCollectors() {
@@ -1176,7 +1289,7 @@
     return out.slice(-maxN);
   }
 
-  /* ═══ v3.10 实时信号引擎（纯逻辑）：不等 K 线重拉/收盘，盘中 tick 即重算 ═══
+  /* ═══ v3.11 实时信号引擎（纯逻辑）：不等 K 线重拉/收盘，盘中 tick 即重算 ═══
    * 背景：chartTimingMarkers 只在 K 线重拉（45s 轮询）时算，且标注的是已收盘
    * 突破，信号天然迟到。这里用最后一根形成中 K 线 + 实时价重算同一
    * timingScoreAt 口径：盘中先出 forming 预信号（明示未收盘可能消失/误报），
@@ -1289,7 +1402,7 @@
           '。建议观察价位区 ' + watchZone[0] + ' ~ ' + watchZone[1] +
           '；失效价位 ' + invalidationPrice + '（' + (direction === '做多' ? '跌破' : '突破') +
           '且放量则判断作废）。AI 标注仅供参考、不承诺收益，默认模拟，先模拟再测试网。',
-        /* v3.10 实时字段 */
+        /* v3.11 实时字段 */
         triggerTime: now, candleTime: candleTime, forming: forming, period: period,
         state: state, crossed: crossed, expired: false
       };
@@ -1669,6 +1782,11 @@
     normalizeQuery: normalizeQuery, matchSymbols: matchSymbols,
     resolveSymbolQuery: resolveSymbolQuery, createImeGuard: createImeGuard,
     scoreDirection: scoreDirection, sortByDirection: sortByDirection,
+    normalizeComboFilter: normalizeComboFilter, applyComboFilter: applyComboFilter,
+    comboFilterActiveCount: comboFilterActiveCount, describeComboFilter: describeComboFilter,
+    TIP_ADDRESS: TIP_ADDRESS, TIP_MIN_USDT: TIP_MIN_USDT, TRIAL_DAYS: TRIAL_DAYS,
+    TIP_PASSWORD_SHA256: TIP_PASSWORD_SHA256,
+    trialStatus: trialStatus, parseTronUsdtIncoming: parseTronUsdtIncoming,
     FUNDING_BASELINE_ANNUAL_PCT: FUNDING_BASELINE_ANNUAL_PCT,
     FUNDING_BASELINE_8H_PCT: FUNDING_BASELINE_8H_PCT,
     FUNDING_BASELINE_HOURLY: FUNDING_BASELINE_HOURLY,

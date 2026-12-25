@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>链上雷达 ChainRadar v3.11 · 机构级交易终端</title>
+<script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mtab="chart" data-view="terminal">
+
+<!-- SVG 图标库（无 emoji） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 12 18.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16.6" cy="9.4" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M9.5 20V4M15 20v-8M20.5 20V7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="6" r="1.4" fill="currentColor"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="4" cy="18" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-whale" viewBox="0 0 24 24"><path d="M3 15c2-4.5 6-7 10.5-7 2.8 0 5.3 1 7.5 2.8-.7.4-1.2 1-1.5 1.9C18.6 15.4 15.6 17 12 17c-3.4 0-6.6-.7-9-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="16.8" cy="12.2" r="1.1" fill="currentColor"/><path d="M6 19.5c1.8 1 4 1.5 6 1.5s4.2-.5 6-1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c1.4-3.6 4.4-5.4 8-5.4s6.6 1.8 8 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M4 19 19 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4" cy="19" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="19" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-hline" viewBox="0 0 24 24"><path d="M3 12h18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-fib" viewBox="0 0 24 24"><path d="M4 5h16M4 9.5h16M4 14h16M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M6 3l13 9-7.5 1.5L8 21z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="8" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.5 4.5l1.8 1.8M17.7 17.7l1.8 1.8M19.5 4.5l-1.8 1.8M6.3 17.7l-1.8 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 19a9 9 0 1 1 16 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 15 16.5 8.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16M9 14h12" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5V11c0 4.8-3 8.4-7 10-4-1.6-7-5.2-7-10V5.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 11.5 2.2 2.2L15.5 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div id="app">
+  <!-- ══════════ 顶部栏 ══════════ -->
+  <header id="topbar">
+    <div class="brand">
+      <svg class="ic brand-ic"><use href="#i-radar"/></svg>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.11</span></strong><span>ChainRadar · 机构终端</span></div>
+    </div>
+
+    <nav class="view-tabs" id="viewTabs" aria-label="主视图">
+      <button data-view="terminal" class="on"><svg class="ic"><use href="#i-chart"/></svg>交易终端</button>
+      <button data-view="smart"><svg class="ic"><use href="#i-whale"/></svg>聪明钱</button>
+      <button data-view="news"><svg class="ic"><use href="#i-bolt"/></svg>快讯</button>
+    </nav>
+
+    <div class="top-search">
+      <svg class="ic"><use href="#i-search"/></svg>
+      <input id="globalSearch" type="search" placeholder="搜索币种：BTC / 比特币 / bitebi（回车）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <div class="search-drop" id="searchDrop" hidden></div>
+    </div>
+
+    <div class="top-stats">
+      <div class="tstat" title="恐惧贪婪指数"><label>恐贪</label><b class="num" id="fngVal">--</b><span id="fngLabel">--</span></div>
+      <div class="tstat hide-m" title="当前币种资金费率"><label>资金费率</label><b class="num" id="topFunding">--</b></div>
+      <div class="tstat hide-m" title="当前币种未平仓量"><label>OI</label><b class="num" id="topOI">--</b></div>
+    </div>
+
+    <div class="top-actions">
+      <div class="conn-pill" id="connPill" title="连接与延迟：优先显示数据模块 WS 状态，无 WS 时显示接口往返耗时">
+        <i class="sb-dot" id="wsDot"></i><span id="wsState">连接中</span><b class="num" id="wsLatency">-- ms</b>
+      </div>
+      <button class="health-pill ok" id="btnHealth" title="App 健康状态：点开看 AI Bug 总结"><i class="sb-dot" id="healthDot"></i><span id="healthLabel">健康：正常</span></button>
+      <button class="icon-btn" id="btnTheme" title="深色 / 浅色主题（D）" aria-label="切换主题"><svg class="ic"><use href="#i-sun"/></svg></button>
+      <button class="icon-btn" id="btnRefresh" title="立即刷新"><svg class="ic"><use href="#i-refresh"/></svg></button>
+      <button class="icon-btn" id="btnAlertsTop" title="提醒中心"><svg class="ic"><use href="#i-bell"/></svg><span class="dot-badge" id="alertBadge" hidden>0</span></button>
+      <button class="agent-btn" id="btnAgent" title="Amani 智能体"><svg class="ic"><use href="#i-radar"/></svg><span>Amani 智能体</span><span class="dot-badge" id="agentBadge" hidden>0</span></button>
+      <button class="agent-btn help-top-btn" id="btnHelpTop" title="功能百科与新手引导"><span>功能百科</span></button>
+      <button class="icon-btn" id="btnSettings" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+      <button class="kill-btn" id="btnKillTop" title="一键全停：停止模拟与自动跟单"><svg class="ic"><use href="#i-stop"/></svg><span>一键全停</span></button>
+    </div>
+  </header>
+
+  <!-- 行情带 -->
+  <div id="tickerTape" aria-label="行情带"><div class="tape-inner" id="tapeInner"><span class="skl skl-line w40"></span></div></div>
+  <div id="trialBar" role="button" title="查看试用与打赏解锁"></div>
+
+  <!-- ══════════ 主区域 ══════════ -->
+  <main id="mainGrid">
+
+    <!-- 左：自选 / 币种列表 -->
+    <aside id="leftPanel" class="panel">
+      <div class="panel-head">
+        <div class="seg" id="leftSeg">
+          <button data-seg="watch" class="on">自选 <span class="cnt num" id="watchCnt">0</span></button>
+          <button data-seg="all">全部行情</button>
+        </div>
+        <select id="leftSort" aria-label="自选排序" title="排序"><option value="watch">自选序</option><option value="change">涨跌幅</option><option value="volume">成交额</option><option value="name">名称</option><option value="long">AI做多强度</option><option value="short">AI做空强度</option></select>
+        <button class="icon-btn sm" id="btnAddSymbol" title="添加币种"><svg class="ic"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="left-search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="leftSearch" type="search" placeholder="筛选：BTC / 比特币 / bitebi" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      </div>
+      <div class="ex-chips" id="exChips"></div>
+      <div class="combo-filter" id="comboFilter" aria-label="组合筛选">
+        <select id="cfDir" title="AI 方向"><option value="all">方向不限</option><option value="long">做多</option><option value="short">做空</option><option value="both">多空明确</option></select>
+        <select id="cfStrength" title="AI 强度阈值"><option value="0">强度不限</option><option value="60">强度≥60</option><option value="70">强度≥70</option><option value="80">强度≥80</option></select>
+        <select id="cfVolume" title="24h 成交量阈值"><option value="0">量不限</option><option value="100000">量≥$10万</option><option value="1000000">量≥$100万</option><option value="10000000">量≥$1000万</option><option value="100000000">量≥$1亿</option></select>
+        <input id="cfChgMin" type="number" inputmode="decimal" placeholder="涨跌≥%" title="24h 涨跌幅下限 %">
+        <input id="cfChgMax" type="number" inputmode="decimal" placeholder="涨跌≤%" title="24h 涨跌幅上限 %">
+        <label class="cf-watch"><input id="cfWatch" type="checkbox">仅自选</label>
+        <button class="btn sm" id="cfClear" title="清除全部筛选条件">清除</button>
+        <span class="muted small" id="comboCount"></span>
+      </div>
+      <div class="list-cols"><span>币种 / 24h量</span><span class="r">最新价</span><span class="r">24h%</span><button class="ai-hide" id="btnHideNeutral" title="隐藏中性币种，只看多空明确的">隐藏中性</button><span></span></div>
+      <div class="scroll" id="symbolList"></div>
+      <div class="left-foot">
+        <span id="dataSource">数据源：连接中…</span>
+        <span class="num" id="updatedAt">--:--:--</span>
+      </div>
+    </aside>
+
+    <div class="splitter v" id="splitLeft" title="拖拽调整自选栏宽度，双击复位" role="separator" aria-orientation="vertical"></div>
+    <!-- 中：K线区 -->
+    <section id="centerPanel" class="panel">
+      <div class="sym-head">
+        <div class="sym-id">
+          <button class="star-btn" id="btnStarCur" title="加入/移出自选"><svg class="ic"><use href="#i-star"/></svg></button>
+          <div>
+            <div class="sym-name"><h1 id="curSymbol">BTC</h1><span class="pair-tag" id="curPair">USDT 永续</span><span class="live-dot" id="liveDot" title="数据连接状态"></span><span class="regime-badge" id="regimeBadge" title="市场状态（规则判定）">状态判定中</span></div>
+            <div class="sym-sub num" id="curMeta">--</div>
+          </div>
+        </div>
+        <div class="sym-price">
+          <div class="big-price num" id="curPrice">--</div>
+          <div class="sym-chg"><span class="num" id="curChange">--</span><span class="num muted" id="curChangeAbs"></span></div>
+        </div>
+        <dl class="sym-stats num">
+          <div><dt>24h 高</dt><dd id="stHigh">--</dd></div>
+          <div><dt>24h 低</dt><dd id="stLow">--</dd></div>
+          <div><dt>24h 量</dt><dd id="stVol">--</dd></div>
+          <div><dt>资金费率（8h）</dt><dd id="stFunding">--</dd></div>
+          <div><dt>未平仓 OI</dt><dd id="stOI">--</dd></div>
+          <div><dt>多空比</dt><dd id="stLS">--</dd></div>
+        </dl>
+      <div class="signal-gauge" title="信号方向分（-100 空 ~ +100 多）：共识、大额流、动量、费率、情绪的规则/统计合成；与共识分、信号可信度是三套不同的分，非预测保证">
+        <svg class="ic"><use href="#i-gauge"/></svg>
+        <div><label>信号方向分</label><div class="gauge-track"><i id="signalGaugeBar"></i><em></em></div></div>
+        <b class="num" id="signalScoreVal">--</b><span class="cons-bias flat" id="signalDir">待判定</span>
+      </div>
+    </div>
+
+      <!-- 智能简报卡：打开即见 -->
+      <section class="brief-card" id="briefCard" aria-label="智能简报">
+        <div class="brief-head">
+          <svg class="ic"><use href="#i-radar"/></svg><h2>智能简报</h2>
+          <span class="regime-badge" id="regimeBadge2">--</span>
+          <span class="muted small" id="briefTime"></span>
+          <span class="spacer"></span>
+          <span class="brief-principle">规则 / 统计合成 · 非预测保证 · 非投资建议</span>
+          <button class="icon-btn sm" id="btnBriefCollapse" title="收起/展开智能简报" aria-label="收起智能简报"><svg class="ic"><use href="#i-chev"/></svg></button>
+        </div>
+        <p class="brief-text" id="briefText">正在汇总聪明钱共识、大额成交、资金费率与情绪，生成中文简报…</p>
+        <div class="brief-factors" id="briefFactors"></div>
+        <form class="nl-query" id="nlForm">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="nlInput" type="text" enterkeyhint="send" placeholder="用中文问雷达：如「BTC 现在聪明钱偏多还是偏空？」「哪个币大额买入最明显？」" autocomplete="off">
+          <button class="btn sm" type="submit">提问</button>
+        </form>
+        <div class="nl-answer" id="nlAnswer" hidden></div>
+      </section>
+
+      <!-- 一句话解读 + 信号可信度/风险卡 -->
+      <div class="interpret" id="interpretBox">
+        <svg class="ic interp-ic"><use href="#i-radar"/></svg>
+        <p id="interpretText">雷达解读生成中…</p>
+        <div class="score-cards">
+          <div class="score"><label>信号可信度</label><div class="bar"><i id="credBar"></i></div><b class="num" id="credVal">--</b></div>
+          <div class="score"><label>当前风险</label><div class="bar risk"><i id="riskBar"></i></div><b class="num" id="riskVal">--</b></div>
+        </div>
+      </div>
+
+      <!-- 图表工具栏 -->
+      <div class="chart-bar">
+        <div class="periods" id="periodTabs"></div>
+        <div class="bar-sep"></div>
+        <div class="ind-group" id="indicatorToggles">
+          <button data-ind="MA" class="on">MA</button>
+          <button data-ind="EMA">EMA</button>
+          <button data-ind="BOLL" class="on">BOLL</button>
+          <button data-ind="VOL" class="on">VOL</button>
+          <button data-ind="MACD" class="on">MACD</button>
+          <button data-ind="RSI">RSI</button>
+          <button data-ind="VWAP">VWAP</button>
+          <button data-ind="KDJ">KDJ</button>
+          <button data-ind="ATR">ATR</button>
+        </div>
+        <div class="bar-sep"></div>
+        <div class="draw-group" id="drawTools">
+          <button data-tool="cursor" class="on" title="光标"><svg class="ic"><use href="#i-cursor"/></svg></button>
+          <button data-tool="trendline" title="趋势线"><svg class="ic"><use href="#i-line"/></svg></button>
+          <button data-tool="hline" title="水平线"><svg class="ic"><use href="#i-hline"/></svg></button>
+          <button data-tool="rect" title="矩形框"><svg class="ic"><use href="#i-rect"/></svg></button>
+          <button data-tool="fib" title="斐波那契"><svg class="ic"><use href="#i-fib"/></svg></button>
+          <button data-tool="ray" title="射线"><svg class="ic"><use href="#i-line"/></svg></button>
+          <button data-tool="clear" title="清除画线"><svg class="ic"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="bar-sep"></div>
+        <label class="bar-label">巨鲸标记
+          <select id="markerFilter">
+            <option value="all">全部</option>
+            <option value="open">只开仓</option>
+            <option value="large">只大额</option>
+            <option value="watched">只关注</option>
+            <option value="off">关闭</option>
+          </select>
+        </label>
+        <label class="bar-label">上限
+          <select id="markerLimit">
+            <option value="100">100</option>
+            <option value="300">300</option>
+            <option value="500">500</option>
+            <option value="1000">1000</option>
+            <option value="0">不限</option>
+          </select>
+        </label>
+        <span class="marker-cnt num" id="markerCnt"></span>
+        <button class="bar-btn kopt-entry" id="btnKlineOpt" title="K线优化版块：时机标注与做多做空提醒设置"><span>K线优化</span></button>
+        <label class="bar-label ai-sig-toggle" title="K线上叠加 AI 买入/卖出·做多/做空提示标记，点标记看解释；仅供参考不承诺收益"><input type="checkbox" id="chkAiSignals" checked> AI买卖提示</label>
+        <label class="bar-label" title="聪明钱/巨鲸开平仓标记层，与AI标注分开开关，点标记看地址与金额"><input type="checkbox" id="chkSmartLayer" checked> 聪明钱标记</label>
+        <label class="bar-label chart-h-ctl" title="拖动调节K线高度">K线高度 <input type="range" id="chartHeightRange" min="40" max="100" step="2" value="100"></label>
+        <div class="spacer"></div>
+        <label class="bar-label">布局
+          <select id="layoutSel" title="多图工作区（快捷键 G）">
+            <option value="1">单图</option><option value="2">双图</option><option value="4">四图</option>
+          </select>
+        </label>
+        <button class="bar-btn" id="btnChartFull" title="K线全屏（安卓自动横屏）"><svg class="ic"><use href="#i-expand"/></svg><span>全屏</span></button>
+        <button class="bar-btn" id="btnHotkeys" title="快捷键帮助（?）"><span>快捷键</span></button>
+      </div>
+
+      <div class="live-sig-bar" id="liveSigBar" hidden></div>
+      <div class="ohlc num" id="ohlcReadout">滚轮缩放 · 拖动平移 · 双击复位；标记为巨鲸/聪明钱开平仓点位</div>
+
+      <div id="chartWrap">
+        <div class="chart-cell" id="chartCell1">
+          <div class="chart-tag" id="chartTag1">BTC · 1h</div>
+          <div class="chart-el" id="chartEl1"></div>
+          <div class="chart-state" id="chartState1"></div>
+        </div>
+        <div class="chart-cell" id="chartCell2" hidden>
+          <div class="chart-tag">
+            <select id="dualSymbol" aria-label="副图币种"></select>
+            <select id="dualPeriod" aria-label="副图周期"></select>
+          </div>
+          <div class="chart-el" id="chartEl2"></div>
+          <div class="chart-state" id="chartState2"></div>
+        </div>
+        <div class="chart-cell" id="chartCell3" hidden>
+          <div class="chart-tag"><select id="sym3" aria-label="三图币种"></select><select id="per3" aria-label="三图周期"></select></div>
+          <div class="chart-el" id="chartEl3"></div><div class="chart-state" id="chartState3"></div>
+        </div>
+        <div class="chart-cell" id="chartCell4" hidden>
+          <div class="chart-tag"><select id="sym4" aria-label="四图币种"></select><select id="per4" aria-label="四图周期"></select></div>
+          <div class="chart-el" id="chartEl4"></div><div class="chart-state" id="chartState4"></div>
+        </div>
+      </div>
+      <div id="chartDragHandle" title="上下拖动调节K线高度，双击恢复最大" role="separator" aria-orientation="horizontal"><span></span></div>
+    </section>
+
+    <div class="splitter v" id="splitRight" title="拖拽调整右侧栏宽度，双击复位" role="separator" aria-orientation="vertical"></div>
+    <!-- 右：共识 + 盘口 + 成交带 -->
+    <aside id="rightPanel" class="panel">
+      <section class="r-sec consensus-sec">
+        <div class="r-head"><h2>聪明钱共识</h2><span class="muted num" id="consensusSym">BTC</span></div>
+        <div id="consensusBox"></div>
+      </section>
+
+      <section class="r-sec inst-sec">
+        <div class="r-head"><h2>机构指标</h2><span class="muted small">CVD / 基差 / OI / 清算</span></div>
+        <div id="instBox" class="inst-box"></div>
+      </section>
+
+      <section class="r-sec book-sec">
+        <div class="r-head"><div class="seg" id="bookSeg"><button data-bseg="book" class="on">盘口深度</button><button data-bseg="walls">大单墙</button></div>
+          <select id="bookPrec" aria-label="盘口精度"><option value="0">原精度</option><option value="1">合并 0.1%</option><option value="2">合并 0.5%</option></select>
+        </div>
+        <canvas id="depthCanvas" height="54" aria-label="深度图"></canvas>
+        <div class="book-cols"><span>价格</span><span class="r">数量</span><span class="r">累计</span></div>
+        <div id="orderBook" class="num"></div><div id="wallBox" class="num" hidden></div>
+      </section>
+
+      <section class="r-sec anomaly-sec">
+        <div class="r-head"><h2>异常检测</h2><span class="muted small">分级提醒流</span></div>
+        <div class="scroll anomaly-list" id="anomalyList"></div>
+      </section>
+
+      <section class="r-sec tape-sec">
+        <div class="r-head"><h2>实时成交</h2>
+          <label class="bar-label">大额≥
+            <select id="largeThreshold">
+              <option value="10000">1万</option>
+              <option value="50000">5万</option>
+              <option value="100000">10万</option>
+              <option value="500000">50万</option>
+              <option value="1000000">100万</option>
+            </select>
+          </label>
+        </div>
+        <div class="book-cols"><span>时间 / 方向</span><span class="r">价格</span><span class="r">金额</span></div>
+        <div class="scroll" id="tradeTape"></div>
+      </section>
+    </aside>
+
+    <!-- 聪明钱全屏视图 -->
+    <section id="smartView" class="panel" hidden>
+    <div id="smartStaleBanner" class="smart-stale" hidden></div>
+      <section id="smartValue" class="smart-value" aria-label="聪明钱现在在干什么"></section>
+      <div class="smart-grid">
+        <div class="smart-main">
+          <div class="panel-head wrap">
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.11</span></h2>
+            <div class="addr-search">
+              <svg class="ic"><use href="#i-search"/></svg>
+              <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
+              <button class="btn sm" id="btnAddrSearch">查询</button>
+            </div>
+            <div class="seg" id="tierSeg" title="地址分层筛选">
+              <button data-tier="all" class="on">全部</button><button data-tier="whale">巨鲸</button><button data-tier="smart">聪明钱</button><button data-tier="hf">高频</button><button data-tier="mm">疑似做市</button>
+            </div>
+            <label class="bar-label"><input type="checkbox" id="hideMM"> 过滤疑似做市</label>
+            <span class="muted small">关注不限 · 历史盈利不代表未来</span>
+          </div>
+          <div class="tbl-wrap scroll">
+            <table class="tbl" id="leaderTable">
+              <thead><tr>
+                <th class="sortable" data-sort="rank">#</th>
+                <th>地址</th>
+                <th class="r sortable" data-sort="pnl">30天盈亏</th>
+                <th class="r sortable" data-sort="roi">30天ROI</th>
+                <th class="r sortable" data-sort="winRate">胜率</th>
+                <th class="r sortable" data-sort="accountValue">账户规模</th>
+                <th class="r sortable" data-sort="trades">交易数</th>
+                <th class="r">评级</th>
+                <th class="r">操作</th>
+              </tr></thead>
+              <tbody id="leaderBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="smart-side">
+          <section class="r-sec">
+            <div class="r-head"><h2>当前币种共识</h2><span class="muted num" id="consensusSym2"></span></div>
+            <div id="consensusBox2"></div>
+          </section>
+          <section class="r-sec">
+            <div class="r-head"><h2>共识与分歧</h2></div>
+            <div id="divergenceBox" class="consensus-box"></div>
+          </section>
+          <section class="r-sec">
+            <div class="r-head"><h2>信号可信度与风险</h2><button class="btn ghost sm" id="btnBacktest">回测复盘</button></div>
+            <div id="signalBox" class="consensus-box"></div>
+          </section>
+          <section class="r-sec grow">
+            <div class="r-head"><h2>我的关注</h2><span class="cnt num" id="watchAddrCnt">0</span></div>
+            <div class="scroll" id="watchAddrList"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- 快讯全屏视图 -->
+    <section id="newsView" class="panel" hidden>
+      <div class="panel-head wrap">
+        <h2 class="view-title"><svg class="ic"><use href="#i-bolt"/></svg>资金快讯</h2>
+        <span class="muted small">点击任意一条跳转对应币种 K 线 · 基于大额成交与聪明钱异动实时生成</span>
+        <div class="spacer"></div>
+        <button class="btn ghost sm" id="btnNewsRefresh">刷新快讯</button>
+      </div>
+      <div class="scroll news-scroll" id="newsList"></div>
+    </section>
+  </main>
+
+  <!-- ══════════ 底部面板 ══════════ -->
+  <section id="bottomPanel" class="panel">
+    <div class="splitter h" id="splitBottom" title="拖拽调整底部面板高度，双击复位" role="separator" aria-orientation="horizontal"></div>
+    <div class="bottom-head">
+      <nav class="bottom-tabs" id="bottomTabs">
+        <button data-btab="positions" class="on">持仓</button>
+        <button data-btab="paper">模拟跟单</button>
+        <button data-btab="auto">自动跟单</button>
+        <button data-btab="order">下单工具</button>
+        <button data-btab="flow"><svg class="ic"><use href="#i-flow"/></svg>异动流</button>
+        <button data-btab="alerts">提醒中心 <span class="cnt num" id="alertCnt" hidden>0</span></button>
+        <button data-btab="klineopt">K线优化</button>
+        <button data-btab="analysis">AI分析</button>
+        <button data-btab="pro">专业</button>
+        <button data-btab="logs">日志</button>
+        <button data-btab="risk">风险</button><button data-btab="review">复盘</button><button data-btab="news">快讯</button>
+      </nav>
+      <div class="spacer"></div>
+      <span class="copy-status num" id="copyStatus">跟单：未启动</span>
+      <button class="kill-btn sm" id="btnKillBottom"><svg class="ic"><use href="#i-stop"/></svg><span>一键全停</span></button>
+      <button class="icon-btn sm" id="btnCollapse" title="收起/展开底部面板"><svg class="ic chev-ic"><use href="#i-chev"/></svg></button>
+    </div>
+    <div class="bottom-body" id="bottomBody">
+      <div class="b-pane on" id="bp-positions"></div>
+      <div class="b-pane" id="bp-paper"></div>
+      <div class="b-pane" id="bp-auto"></div>
+      <div class="b-pane" id="bp-order"></div>
+      <div class="b-pane" id="bp-flow"></div>
+      <div class="b-pane" id="bp-alerts"></div>
+      <div class="b-pane" id="bp-klineopt"></div>
+      <div class="b-pane" id="bp-analysis"></div>
+      <div class="b-pane" id="bp-pro"></div>
+      <div class="b-pane" id="bp-logs"></div>
+      <div class="b-pane" id="bp-risk"></div><div class="b-pane" id="bp-review"></div><div class="b-pane" id="bp-news"></div>
+    </div>
+  </section>
+
+  <!-- 状态栏 -->
+  <footer id="statusbar">
+    <span class="sb-item"><i class="sb-dot" id="sbDot"></i><span id="sbConn">连接中</span></span>
+    <span class="sb-item hide-m" id="sbSource">数据源 --</span>
+    <span class="sb-item hide-m">更新 <span class="num" id="sbUpdated">--</span></span>
+    <span class="sb-item hide-m">延迟 <b class="num" id="sbLatency">--</b></span>
+    <span class="sb-item hide-m num" id="sbClock">--:--:--</span>
+    <span class="spacer"></span>
+    <span class="sb-item warn-tx">公开数据展示 · 不构成投资建议 · 合约有爆仓风险</span>
+  </footer>
+
+  <!-- 移动端底部导航 -->
+  <nav id="mobileNav" aria-label="移动端导航">
+    <button data-mtab="market"><svg class="ic"><use href="#i-list"/></svg><span>行情</span></button>
+    <button data-mtab="chart" class="on"><svg class="ic"><use href="#i-chart"/></svg><span>K线</span></button>
+    <button data-mtab="smart"><svg class="ic"><use href="#i-whale"/></svg><span>聪明钱</span></button>
+    <button data-mtab="klineopt"><svg class="ic"><use href="#i-gauge"/></svg><span>K线优化</span></button>
+    <button data-mtab="analysis"><svg class="ic"><use href="#i-radar"/></svg><span>AI分析</span></button>
+    <button data-mtab="order"><svg class="ic"><use href="#i-bolt"/></svg><span>下单</span></button>
+    <button data-mtab="mine"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
+  </nav>
+
+  <!-- 移动端「我的」页 -->
+  <section id="mineView" class="panel" hidden>
+    <h2 class="view-title">我的</h2>
+    <div id="mineBody"></div>
+  </section>
+</div>
+
+<!-- 地址画像抽屉 -->
+<div id="drawerMask" hidden></div>
+<aside id="profileDrawer" aria-label="地址画像">
+  <div class="drawer-head">
+    <div><h2>地址画像</h2><div class="addr-full num" id="drawerAddr">--</div></div>
+    <button class="btn ghost sm" id="btnDrawerWatch">关注</button>
+    <button class="icon-btn" id="btnDrawerClose"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="scroll" id="drawerBody"></div>
+</aside>
+
+<!-- 设置抽屉 -->
+<aside id="settingsDrawer" aria-label="设置">
+  <div class="drawer-head"><h2>设置</h2><button class="icon-btn" id="btnSettingsClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="scroll settings-body">
+    <label class="set-row"><span>涨跌颜色</span>
+      <span class="seg" id="colorSeg">
+        <button data-colors="cn">红涨绿跌</button>
+        <button data-colors="intl">绿涨红跌</button>
+      </span>
+    </label>
+    <label class="set-row"><span>界面主题</span>
+      <span class="seg" id="themeSeg"><button data-theme="dark">深色</button><button data-theme="light">浅色</button></span></label>
+    <label class="set-row"><span>信息密度</span>
+      <span class="seg" id="densitySeg"><button data-density="compact">紧凑</button><button data-density="cozy">舒适</button></span></label>
+    <label class="set-row"><span>面板布局（拖拽边缘调整）</span>
+      <button class="btn ghost sm" id="btnLayoutReset">恢复默认布局</button></label>
+    <label class="set-row"><span>行情刷新间隔（秒）</span><input id="setRefresh" type="number" min="3" max="120" step="1"></label>
+    <label class="set-row"><span>大额成交默认门槛（USD）</span><input id="setLarge" type="number" min="0" step="1000"></label>
+    <label class="set-row"><span>保持常亮 / 前台运行（常驻分析）</span><input type="checkbox" id="setWake"></label>
+    <label class="set-row"><span>Amani 浮标（可拖动；长按收起/隐藏）</span>
+      <span class="seg" id="fabSeg"><button data-fab="show">显示</button><button data-fab="mini">小圆点</button><button data-fab="hide">隐藏</button></span></label>
+    <label class="set-row"><span>Amani 浮标位置</span><button class="btn ghost sm" id="btnFabReset">恢复默认位置</button></label>
+    <label class="set-row"><span>Amani 常驻分析间隔（秒）</span><input id="setAgentInterval" type="number" min="10" max="300" step="5"></label>
+    <div class="set-note" id="nativeMonitorBox">
+      <svg class="ic"><use href="#i-bolt"/></svg>
+      <div style="flex:1">
+        <label class="set-row" style="margin-bottom:6px"><span>后台常驻分析（安卓前台服务）</span><input type="checkbox" id="setNativeMonitor"></label>
+        <p class="small" id="nativeMonitorNote">开启后应用切到后台仍持续轮询行情与关注地址，重要异动推送通知。会增加耗电；请在系统设置里把「链上雷达」设为不优化电池 / 允许后台运行，否则可能被系统杀掉。</p>
+      </div>
+    </div>
+    <label class="set-row"><span>价格提醒（当前币种）</span>
+      <span class="inline-form"><input id="alertPrice" type="number" step="any" placeholder="目标价 USD"><button class="btn sm" id="btnAddAlert">添加</button></span>
+    </label>
+    <div class="set-note">
+      <svg class="ic"><use href="#i-shield"/></svg>
+      <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
+    </div>
+    <p class="muted small">链上雷达 ChainRadar v3.11 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+  </div>
+</aside>
+
+<div id="helpMask" hidden><div class="help-card" role="dialog" aria-label="快捷键帮助">
+  <div class="drawer-head"><h2>快捷键</h2><button class="icon-btn" id="btnHelpClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="help-grid num">
+    <span><kbd>J</kbd> / <kbd>K</kbd></span><span>下一个 / 上一个自选币种</span>
+    <span><kbd>1</kbd>–<kbd>8</kbd></span><span>切换 K 线周期</span>
+    <span><kbd>V</kbd> <kbd>L</kbd> <kbd>H</kbd> <kbd>R</kbd> <kbd>F</kbd></span><span>光标 / 趋势线 / 水平线 / 矩形 / 斐波那契</span>
+    <span><kbd>G</kbd></span><span>单图 → 双图 → 四图布局</span>
+    <span><kbd>/</kbd></span><span>搜索添加币种</span>
+    <span><kbd>S</kbd></span><span>聪明钱视图</span>
+    <span><kbd>T</kbd></span><span>交易终端视图</span>
+    <span><kbd>?</kbd></span><span>本帮助</span>
+    <span><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd></span><span>三键下单：开多 / 开空 / 一键全平（可在下单工具页改键）</span>
+    <span><kbd>D</kbd></span><span>深色 / 浅色主题</span>
+    <span><kbd>B</kbd></span><span>收起 / 展开底部面板</span>
+    <span><kbd>[</kbd> <kbd>]</kbd></span><span>收窄 / 放宽右侧栏</span>
+    <span><kbd>Esc</kbd></span><span>关闭抽屉 / 弹窗</span>
+  </div>
+  <p class="muted small" style="padding:0 16px 14px">布局、自选、周期、指标、标记筛选与面板状态自动保存在本机，刷新后恢复。</p>
+</div></div>
+<button id="agentFab" aria-label="打开 Amani 智能体"><svg class="ic"><use href="#i-radar"/></svg><span>Amani</span><span class="dot-badge" id="agentFabBadge" hidden>0</span></button>
+
+<!-- Amani 智能体抽屉 -->
+<aside id="agentDrawer" aria-label="Amani 智能体">
+  <div class="drawer-head">
+    <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
+    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.11</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+    <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="agent-status num">
+    <span><i class="sb-dot" id="agentDot"></i> 常驻分析中</span>
+    <span>最新分析 <b id="agentUpdated">--</b></span>
+    <label>间隔 <select id="agentInterval"><option value="15">15秒</option><option value="30">30秒</option><option value="60">60秒</option><option value="120">120秒</option></select></label>
+    <label class="bar-label"><input type="checkbox" id="wakeToggle"> 保持常亮</label>
+  </div>
+  <div class="agent-quick" id="agentQuick">
+    <button data-cmd="解读当前K线图和币种">解读当前K线</button>
+    <button data-cmd="生成盘面简报">盘面简报</button>
+    <button data-cmd="解释当前信号">解释信号</button>
+    <button data-cmd="复盘跟单">复盘跟单</button>
+    <button data-cmd="聪明钱现在偏多还是偏空">聪明钱方向</button>
+    <button data-cmd="最近有什么异常">异常检测</button>
+    <button data-cmd="生成Bug总结">Bug总结</button>
+    <button data-cmd="生成加密货币优化总结">优化总结</button>
+  </div>
+  <div class="scroll agent-chat" id="agentChat"></div>
+  <details class="agent-config">
+    <summary>外部 AI 接口配置（可选，只存本机）</summary>
+    <div class="kv" style="margin-top:9px">
+      <span>服务商</span><select id="aiProvider" aria-label="选择模型服务商"></select>
+      <span>API 地址</span><input id="aiUrl" type="text" placeholder="选服务商自动填，也可手动改" autocomplete="off">
+      <span>模型名</span><span class="ai-model-row"><input id="aiModel" type="text" placeholder="如 deepseek-chat" autocomplete="off">
+        <button class="btn ghost sm" id="btnAiModels" type="button">获取模型列表</button></span>
+      <select id="aiModelList" hidden style="grid-column:2" aria-label="选择模型"></select>
+      <span>密钥</span><input id="aiKey" type="password" placeholder="只保存在本机，保存后不回显明文" autocomplete="off">
+    </div>
+    <p class="muted small" id="aiCfgMsg" style="margin-top:7px">选服务商自动填地址和默认模型；填密钥后点「获取模型列表」直接选模型。密钥只存本机。</p>
+    <div class="btn-row"><button class="btn sm" id="btnAiSave">保存到本机</button>
+    <button class="btn ghost sm" id="btnAiClear">清除配置</button></div>
+    <p class="muted small" style="margin-top:8px">未配置时使用内置规则智能引擎（基于公开数据的规则/统计，不冒充云端大模型）；配置后提问会发往你填写的地址，密钥只存本机 localStorage、绝不上传到我们的服务器。</p>
+  </details>
+  <form class="agent-input" id="agentForm">
+    <input id="agentInput" type="text" enterkeyhint="send" placeholder="问当前图：如「这个币能不能做多」「刚才的标注什么意思」" autocomplete="off">
+    <button class="btn" type="submit">发送</button>
+  </form>
+  <p class="agent-foot">v3.11 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+</aside>
+
+<div id="signalBanner" hidden role="alert"></div>
+<div id="toast" role="status"></div>
+
+<script src="js/analysis.js"></script>
+<script src="js/ws.js"></script>
+<script src="js/data.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/smart.js"></script>
+<script src="js/autocopy.js"></script>
+<script src="js/ordertools.js"></script>
+<script src="js/smartpro.js"></script>
+<script src="js/smartvalue.js"></script>
+<script src="js/tvpro.js"></script>
+<script src="js/edition.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

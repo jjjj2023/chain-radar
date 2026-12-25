@@ -694,6 +694,10 @@ kbd{background:var(--panel3);border:1px solid var(--border2);border-bottom-width
 .ai-hide.on{color:var(--accent);border-color:var(--accent)}
 #aiDetailModal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:120;display:none;align-items:flex-end;justify-content:center}
 #aiDetailModal.open{display:flex}
+/* v3.11 数据源健康面板模态（旧版无容器样式，点开沉到页底看不见） */
+#srcHealthModal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:121;display:none;align-items:flex-end;justify-content:center}
+#srcHealthModal.open{display:flex}
+@media (min-width:769px){#srcHealthModal{align-items:center}}
 .ai-sheet{background:var(--panel);width:min(560px,100vw);max-height:86vh;overflow:auto;border-radius:16px 16px 0 0;padding:6px 16px 20px}
 @media (min-width:769px){#aiDetailModal{align-items:center}.ai-sheet{border-radius:16px}}
 .ai-detail-body p{line-height:1.65;margin:10px 0}
@@ -962,3 +966,15 @@ kbd{background:var(--panel3);border:1px solid var(--border2);border-bottom-width
   .live-sig-bar{gap:6px;padding:5px 8px;font-size:12px;min-height:32px}
   .live-sig-bar .lsb-strength,.live-sig-bar .lsb-score{font-size:11.5px}
 }
+/* v3.11 组合筛选栏 + 打赏解锁 */
+.combo-filter{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border)}
+.combo-filter select,.combo-filter input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 6px;font-size:12px;max-width:104px}
+.combo-filter input[type=number]{width:76px}
+.cf-watch{font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center}
+#tipModal{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:130;display:none;align-items:flex-end;justify-content:center}
+#tipModal.open{display:flex}
+@media (min-width:769px){#tipModal{align-items:center}}
+.tip-qr{width:210px;height:210px;background:#fff;border-radius:12px;padding:8px;display:block;margin:10px auto}
+.tip-addr{word-break:break-all;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;text-align:center}
+#trialBar{display:none;padding:7px 12px;font-size:12.5px;background:var(--accent-dim);color:var(--text);border-bottom:1px solid var(--border);cursor:pointer}
+#trialBar.show{display:block}

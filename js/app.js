@@ -55,6 +55,8 @@ var state = {
   leftSeg: S.leftSeg || 'watch', bottomTab: S.bottomTab || 'positions', bottomCollapsed: !!S.bottomCollapsed,
   tier: 'all', hideMM: false, sortKey: 'pnl', sortDir: -1, bookSeg: 'book', bookPrec: 0,
   leftSort: S.leftSort || 'watch', hideNeutral: !!S.hideNeutral, exchangeFilter: S.exchangeFilter || '全部', leftW: Math.max(292, S.leftW || 300), rightW: S.rightW || 336,
+  comboFilter: S.comboFilter || (S.exchangeFilter && S.exchangeFilter !== '全部'
+    ? { exchanges: [S.exchangeFilter] } : {}),
   bottomH: S.bottomH || 238, briefCollapsed: S.briefCollapsed == null ? (window.innerWidth <= 768) : !!S.briefCollapsed, collapsedSecs: S.collapsedSecs || {},
   chartHeightPct: S.chartHeightPct || 100, aiSignals: S.aiSignals !== false,
   kopt: Object.assign({ preset: 'trend', density: 'sparse', threshold: 70 }, S.kopt || {}, S.koptV37 ? {} : { density: 'sparse' }),
@@ -72,7 +74,7 @@ function persist() {
     layout: state.layout, subSymbols: state.subSymbols, subPeriods: state.subPeriods, indicators: state.indicators,
     markerFilter: state.markerFilter, markerLimit: state.markerLimit, leftSeg: state.leftSeg,
     bottomTab: state.bottomTab, bottomCollapsed: state.bottomCollapsed, leftSort: state.leftSort,
-    hideNeutral: state.hideNeutral, exchangeFilter: state.exchangeFilter,
+    hideNeutral: state.hideNeutral, exchangeFilter: state.exchangeFilter, comboFilter: state.comboFilter,
     leftW: state.leftW, rightW: state.rightW, bottomH: state.bottomH,
     chartHeightPct: state.chartHeightPct, aiSignals: state.aiSignals, kopt: state.kopt,
     briefCollapsed: state.briefCollapsed, collapsedSecs: state.collapsedSecs, koptV37: true });
@@ -247,8 +249,7 @@ function renderSymbolList() {
   var rows;
   if (state.leftSeg === 'watch') rows = state.watchlist.map(function (s) { return state.tickers[s] || { symbol: s }; });
   else rows = state.tickerList.slice();
-  if (state.exchangeFilter && state.exchangeFilter !== '全部')
-    rows = rows.filter(function (x) { return (x.source || '').indexOf(state.exchangeFilter) === 0; });
+  var totalBeforeCombo = rows.length;
   if (state.leftSort === 'long' || state.leftSort === 'short')
     rows = window.CRAnalysis.sortByDirection(rows, state.leftSort);
   else if (state.leftSort === 'change') rows.sort(function (a, b) { return Math.abs(b.change || 0) - Math.abs(a.change || 0); });
@@ -261,6 +262,16 @@ function renderSymbolList() {
   if (state.hideNeutral) rows = rows.filter(function (x) {
     var d = window.CRAnalysis.scoreDirection(x).direction;
     return d === '做多' || d === '做空'; });
+  /* v3.11 组合筛选：AI强度+成交量+涨跌幅+交易所多选+仅自选，条件保存 */
+  rows = window.CRAnalysis.applyComboFilter(rows, state.comboFilter, state.watchlist);
+  var comboCnt = $('comboCount');
+  if (comboCnt) {
+    var activeN = window.CRAnalysis.comboFilterActiveCount(state.comboFilter);
+    comboCnt.textContent = activeN
+      ? '筛选结果 ' + rows.length + ' / ' + totalBeforeCombo + '（' +
+        window.CRAnalysis.describeComboFilter(state.comboFilter) + '）'
+      : '共 ' + rows.length + ' 个';
+  }
   symRowsCache = rows;
   $('watchCnt').textContent = state.watchlist.length;
   var box = $('symbolList');
@@ -887,7 +898,7 @@ function renderWatchAddrs() {
   $$('#watchAddrList [data-unwatch]').forEach(function (el) { el.onclick = async function () {
     await safe(function () { return SM.watchRemove(el.dataset.unwatch); }); refreshWatchAddrs(); toast('已取消关注'); }; });
 }
-/* ── v3.10 聪明钱价值第一屏：结论+强信号+资金流（版块顶部）── */
+/* ── v3.11 聪明钱价值第一屏：结论+强信号+资金流（版块顶部）── */
 function gradeCell(l) {
   if (!window.SmartValue || !SmartValue.gradeAddress) return '--';
   var g = SmartValue.gradeAddress(l);
@@ -926,7 +937,7 @@ function renderSmartValue(errMsg) {
   var el = $('smartValue'); if (!el) return;
   var act = state.smartActivity;
   if (!act) {
-    el.innerHTML = '<div class="sv-concl">聪明钱现在在干什么 <span class="ver-badge">v3.10</span></div>' +
+    el.innerHTML = '<div class="sv-concl">聪明钱现在在干什么 <span class="ver-badge">v3.11</span></div>' +
       '<p class="sv-meta">' + esc(errMsg || '正在汇总聪明钱地址近24h开平仓动作，稍后自动刷新…') +
       ' <button class="mini-btn" id="svRetry">立即重试</button></p>';
     onEl('svRetry', function () { refreshSmartActivity(); toast('正在刷新聪明钱动作…'); });
@@ -949,7 +960,7 @@ function renderSmartValue(errMsg) {
   }).join('');
   el.innerHTML =
     '<div class="sv-concl">聪明钱现在在干什么：<span class="sv-stance">' + esc(act.stance) + '</span> · ' +
-    esc(act.conclusion) + ' <span class="ver-badge">v3.10</span></div>' +
+    esc(act.conclusion) + ' <span class="ver-badge">v3.11</span></div>' +
     '<p class="sv-meta">样本：' + esc((act.sampleInfo && act.sampleInfo.tierNote) ||
       ('聪明钱地址池 ' + (act.addressCount || (act.sample ? act.sample.addresses : '--')) + ' 个')) +
     '，近24h有动作 ' + (act.sample ? act.sample.addresses : '--') + ' 个' +
@@ -1720,7 +1731,7 @@ function bindAutoSimCard() {
   if ($('btnAsShare')) $('btnAsShare').onclick = function () {
     shareToAmani('链上雷达自动模拟胜率反馈（请优化下一版）', autoSimFeedback()); };
   onEl('btnAsCopy', function () { copyText(autoSimFeedback()); });
-  onEl('btnAsExport', function () { downloadText('链上雷达-自动模拟日志胜率-v3.10.md', autoSimFeedback()); });
+  onEl('btnAsExport', function () { downloadText('链上雷达-自动模拟日志胜率-v3.11.md', autoSimFeedback()); });
   if ($('btnAsClear')) $('btnAsClear').onclick = function () {
     if (window.confirm('清空自动模拟日志与胜率？')) { autoSim.clear(); renderPaper(); toast('已清空'); } };
 }
@@ -2030,7 +2041,7 @@ var analysisAiNote = '';
 function analysisMeta() {
   var ua = (navigator.userAgent || '').slice(0, 140);
   var dev = /Android/i.test(ua) ? '安卓' : /Windows/i.test(ua) ? 'Windows PC' : '浏览器';
-  return { version: '3.10', device: dev + ' · ' + window.innerWidth + 'x' + window.innerHeight + ' · ' + ua,
+  return { version: '3.11', device: dev + ' · ' + window.innerWidth + 'x' + window.innerHeight + ' · ' + ua,
     exportedAt: Date.now(), range: '本地记录全部（Bug 去重后最多保留 200 类）' };
 }
 function currentOptimization() {
@@ -2154,7 +2165,7 @@ function renderKlineOpt() {
     row('标注强度阈值', '<input type="number" id="koptThreshold" min="55" max="95" value="' + state.kopt.threshold + '">') +
     '<p class="muted small" style="margin-top:8px">当前 ' + esc(state.symbol) + ' ' + esc(state.period) +
     ' · K线来源 ' + esc(state.klineSource || '获取中') +
-    '。v3.10 盘中实时：WS实时价节流1.5秒重算形成中K线，强度突破阈值立即出「形成中」预信号标注+提醒（未收盘可能消失、误报风险更高），收盘确认后升级，跌回阈值或超时自动过期移除；小周期先行、大周期同向显示多周期共振。及时不等于准确，仅供参考、不承诺收益，默认模拟。</p></div>' +
+    '。v3.11 盘中实时：WS实时价节流1.5秒重算形成中K线，强度突破阈值立即出「形成中」预信号标注+提醒（未收盘可能消失、误报风险更高），收盘确认后升级，跌回阈值或超时自动过期移除；小周期先行、大周期同向显示多周期共振。及时不等于准确，仅供参考、不承诺收益，默认模拟。</p></div>' +
     '<div class="pane-card"><h3>做多/做空提醒</h3>' +
     row('开启提醒', '<input type="checkbox" id="koptAlertOn"' + (cfg.enabled ? ' checked' : '') + '>') +
     row('提醒范围', '<select id="koptAlertScope"><option value="watch">只提醒自选</option>' +
@@ -2268,7 +2279,7 @@ function signalAlertTick() {
   if (alerts.length && state.bottomTab === 'klineopt') renderKlineOpt();
 }
 
-/* ── v3.10 盘中实时信号：WS 价驱动，不等收盘/不等45s轮询 ──
+/* ── v3.11 盘中实时信号：WS 价驱动，不等收盘/不等45s轮询 ──
  * 延迟根源（旧）：K线45s轮询重拉+15s缓存+标注只在重拉时按收盘K算，
  * 1h周期信号最迟可晚约一根K线。现：WS tick 节流1.5s重算形成中K线，
  * 预信号标「形成中」立即标注+提醒，收盘确认升级，跌回阈值/超时自动过期。 */
@@ -2374,12 +2385,12 @@ function renderAnalysis() {
   var head = '<div class="ana-head"><div class="seg ana-seg">' +
     '<button data-ana-tab="bug" class="' + (analysisTab === 'bug' ? 'on' : '') + '">Bug 总结</button>' +
     '<button data-ana-tab="opt" class="' + (analysisTab === 'opt' ? 'on' : '') + '">优化总结</button></div>' +
-    '<span class="muted small">链上雷达 v3.10 · AI 自动分析 · 当前 ' + esc(state.symbol) + ' ' + esc(state.period) + ' · 本地规则引擎' +
+    '<span class="muted small">链上雷达 v3.11 · AI 自动分析 · 当前 ' + esc(state.symbol) + ' ' + esc(state.period) + ' · 本地规则引擎' +
     (aiConfig() && aiConfig().url ? '（已配置外部 AI，可点润色）' : '（未配置外部 AI，不联网）') + '</span>' +
     '<span class="spacer"></span><button class="btn sm" id="btnAnaExplain">AI 解读当前K线</button>' +
     '<button class="btn ghost sm" id="btnAnaRefresh">重新生成</button></div>' +
     '<div class="pane-card" style="margin-bottom:10px"><h3>' + esc(state.symbol) + ' ' + esc(state.period) +
-    ' 当前图解读（v3.10）</h3><p class="ana-line" style="white-space:pre-line">' + esc(explainCurrentChart('解读当前K线图和币种')) + '</p></div>';
+    ' 当前图解读（v3.11）</h3><p class="ana-line" style="white-space:pre-line">' + esc(explainCurrentChart('解读当前K线图和币种')) + '</p></div>';
   var body = '';
   if (analysisTab === 'bug') {
     var s = A.store.summarize(), h = s.health;
@@ -2457,7 +2468,7 @@ function renderAnalysis() {
     copyText(b.dataset.anaCopy === 'bug' ? bugReportText() : optReportText()); }; });
   $$('#bp-analysis [data-ana-export]').forEach(function (b) { b.onclick = function () {
     var kind = b.dataset.anaExport;
-    downloadText('链上雷达-' + (kind === 'bug' ? 'Bug总结' : '优化总结') + '-v3.10.md',
+    downloadText('链上雷达-' + (kind === 'bug' ? 'Bug总结' : '优化总结') + '-v3.11.md',
       kind === 'bug' ? bugReportText() : optReportText()); }; });
   if ($('btnAnaMark')) $('btnAnaMark').onclick = function () {
     var t = window.prompt('简单说一下哪里有问题（如：点下单没反应、K线重叠）：', '');
@@ -2540,6 +2551,7 @@ function setView(v) {
 }
 function setMobileTab(tab) {
   if (tab === 'copy') tab = 'order';
+  if (typeof tipGuard === 'function' && !tipGuard(tab)) return;
   document.body.dataset.mtab = tab;
   $$('#mobileNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.mtab === tab); });
   if (tab === 'smart') setView('smart');
@@ -2574,7 +2586,9 @@ function renderMine() {
     '<button class="btn ghost sm" id="mineSettings">涨跌颜色 / 刷新 / 常亮</button>' +
     '<button class="btn sm" id="mineAgent">打开 Amani 智能体</button></div>' +
     '<p class="muted small" style="margin-top:9px">全部功能免费开放、无数量限制；数据为公开接口展示，非投资建议。</p>' +
-    '<p class="muted small" style="margin-top:6px">当前版本：<b>链上雷达 ChainRadar v3.10</b></p></div>';
+    '<button class="btn ghost sm" id="mineTip">打赏支持 / 解锁</button>' +
+    '<p class="muted small" style="margin-top:6px">当前版本：<b>链上雷达 ChainRadar v3.11 · ' +
+    '试用+打赏解锁' + '</b></p></div>';
   onEl('mineGoMarket', function () { setMobileTab('market'); });
   onEl('mineGoOrder', function () { setMobileTab('order'); setBottomTab('order'); });
   onEl('mineGoAutoSim', function () { setMobileTab('order'); setBottomTab('paper'); });
@@ -2584,6 +2598,7 @@ function renderMine() {
   onEl('mineGoBug', function () { openAnalysis('bug'); });
   onEl('mineGoOpt', function () { openAnalysis('opt'); });
   onEl('mineGoAlerts', function () { setMobileTab('order'); setBottomTab('alerts'); });
+  onEl('mineTip', function () { openTipModal(); });
   onEl('mineSettings', openSettings);
   onEl('mineAgent', function () { openAgent(); });
 }
@@ -2716,7 +2731,7 @@ function explainCurrentChart(q) {
 function openAgent() {
   $('agentDrawer').classList.add('open'); $('drawerMask').hidden = false;
   agentUnread = 0; renderAgentBadges();
-  $('agentMode').textContent = 'v3.10 · ' + state.symbol + ' ' + state.period + ' · ' + agentModeText();
+  $('agentMode').textContent = 'v3.11 · ' + state.symbol + ' ' + state.period + ' · ' + agentModeText();
   var key = state.symbol + '|' + state.period;
   if (agentCtxKey !== key) { agentCtxKey = key;
     agentSay(explainCurrentChart('解读当前K线图和币种'), 'amani'); }
@@ -2732,7 +2747,7 @@ function agentSay(text, who, kind) {
   div.textContent = text;
   if (who !== 'me') { var src = document.createElement('span'); src.className = 'm-src';
     var t = state.tickers[state.symbol] || {};
-    src.textContent = 'v3.10 · 依据 ' + state.symbol + ' ' + state.period + ' 现价 ' + fmtPrice(t.price) +
+    src.textContent = 'v3.11 · 依据 ' + state.symbol + ' ' + state.period + ' 现价 ' + fmtPrice(t.price) +
       ' · ' + timeStr(Date.now()) + ' · ' + agentModeText();
     div.appendChild(src); }
   chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
@@ -3135,14 +3150,24 @@ function renderExchangeChips(sources) {
     counts[key] = (counts[key] || 0) + x.count;
     if (!x.ok) counts[key + '_down'] = 1;
   });
+  var selEx = (state.comboFilter && state.comboFilter.exchanges) || [];
   box.innerHTML = names.map(function (n) {
     var c = n === '全部' ? state.tickerList.length : counts[n];
     var label = n + (c != null ? ' ' + c : '') + (counts[n + '_down'] && !c ? ' 不可用' : '');
-    return '<button class="ex-chip' + ((state.exchangeFilter || '全部') === n ? ' on' : '') +
-      '" data-ex="' + n + '">' + label + '</button>';
+    var on = n === '全部' ? !selEx.length : selEx.indexOf(n) >= 0;
+    return '<button class="ex-chip' + (on ? ' on' : '') +
+      '" data-ex="' + n + '" title="可多选组合筛选">' + label + '</button>';
   }).join('');
   $$('#exChips [data-ex]').forEach(function (b) { b.onclick = function () {
-    state.exchangeFilter = b.dataset.ex; persist();
+    state.comboFilter = window.CRAnalysis.normalizeComboFilter(state.comboFilter);
+    if (b.dataset.ex === '全部') state.comboFilter.exchanges = [];
+    else {
+      var i = state.comboFilter.exchanges.indexOf(b.dataset.ex);
+      if (i >= 0) state.comboFilter.exchanges.splice(i, 1);
+      else state.comboFilter.exchanges.push(b.dataset.ex);
+    }
+    state.exchangeFilter = state.comboFilter.exchanges[0] || '全部';
+    persist();
     renderExchangeChips(state.poolSources); renderSymbolList(); }; });
 }
 /* AI 多空详情：中性不展开长篇 */
@@ -3214,10 +3239,17 @@ function openSourceHealth() {
     '<p class="muted small">每个交易所配多个备用端点，主端点失效自动切换；单源全挂用其他交易所补位。' +
     '无法保证任何网址永久不失效（交易所关停/改接口/地区限制非 App 能控制），自愈是单点失效自动绕过。</p>' +
     h.sources.map(function (x) {
+      var circ = x.circuit || {};
+      var circTxt = circ.open
+        ? ' · 熔断降级中，约 ' + Math.max(1, Math.round((circ.retryInMs || 0) / 60000)) +
+          ' 分钟后自动探针恢复，期间其他交易所补位'
+        : (circ.state === 'half-open' ? ' · 探针恢复检测中' : '');
       return '<div class="ai-factor"><span><b>' + esc(names[x.key] || x.key) + '</b> · ' + esc(x.status) +
+        (x.healthScore != null ? ' · 健康分 ' + x.healthScore : '') +
         '</span><span class="num">' + (x.latencyMs != null ? x.latencyMs + 'ms' : '--') + '</span>' +
         '<small>当前端点 ' + esc(String(x.activeEndpoint || '').replace('https://', '')) +
         '（共 ' + x.endpointCount + ' 个备用）· 成功 ' + x.okCount + ' / 失败 ' + x.failCount +
+        circTxt +
         (x.lastError ? ' · 最近错误：' + esc(x.lastError.slice(0, 60)) : '') + '</small></div>';
     }).join('') +
     '<h3 style="margin:14px 0 6px">最近修复动作</h3>' +
@@ -4626,7 +4658,7 @@ function renderPro() {
   try { drawings = state.charts[0] && state.charts[0].getDrawings ? state.charts[0].getDrawings() : []; } catch (e) {}
   var bt = proBacktest;
   el.innerHTML = '<div class="pro-grid">' +
-    '<div class="pane-card"><h3>AI 资金解读 · ' + esc(state.symbol) + ' <span class="ver-badge">v3.10</span></h3>' +
+    '<div class="pane-card"><h3>AI 资金解读 · ' + esc(state.symbol) + ' <span class="ver-badge">v3.11</span></h3>' +
       (interp ? '<p class="pro-line"><b>' + esc(interp.conclusion) + '</b></p>' +
         interp.evidence.map(function (x) { return '<p class="pro-ev">· ' + esc(x.text) + '</p>'; }).join('') +
         (interp.risks || []).map(function (x) { return '<p class="pro-ev">⚠ ' + esc(x) + '</p>'; }).join('')
@@ -4748,8 +4780,172 @@ function renderPro() {
 }
 
 /* ── 初始化 ── */
+/* ── v3.11 试用 + 打赏解锁（公开版）/ 个人版永久解锁 ──
+   edition.js 构建开关：personal 无拦截；public 试用 3 天，
+   打赏 ≥1 USDT（Tron TRC20）链上校验后本机解锁。
+   打赏自愿支持开发、非投资、不承诺收益；不锁导出/Bug 反馈。 */
+var TIP_QR_DATA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMYAAADGAQAAAACh4MLwAAABqUlEQVR4nO2YQYreMAyFP8WGWTrQA+Qozg16pKE3c47yH6AgL39QeF040zK0Q6GLxovRIsTR5vEkvWfFxJ/jXD5IwGcGkAMkSQ5FySsANe7HtkCVBEcGusVPnFNgw2ynv55biyJKo1v+zwj+lglqhtP22xB8mDleHnv0PfltCH6LDAgynJsjcrRcRJ8B2wKHmUFNjz33nb6fZrbOgC1TBNCv87n59XI/NuQVSFIUSYqi63g/tgWgtOcKHLaSuwHR9wlqitSCmtTg8oXklTIDb8hJanICRk2jtJjCs5DaoEu6nvIa8/DmSA1qUKECyWfgbRmDkKkBQHKCem5tjlnQW5spSVGapDn6baHvmSNzZHjanh6v53q8+By+AE9DENmSfzXqy/c1vvg0vlCBAIqG3GkKX0Beo7SAKG20HEXTaEgdEjfc4ZrWSXgb4SRp6Ju8zoFtoZuZ5aJzvT7l0Xv3Yxs1HatfHZWVM4u+jT3rcgSSH7bWXGbwhV+7zLl9y323TXLoM9zf3mWiNMBWYgre3vpNklf55fjT6BtAGroxrnOz6Jt9/uP6p8wPJYQkbxA8T9AAAAAASUVORK5CYII=';
+function edition() { return window.CR_EDITION === 'personal' ? 'personal' : 'public'; }
+function tipState() {
+  var st = load('chainradar.tip.v1', {});
+  if (!st.firstSeenAt) { st.firstSeenAt = Date.now(); save('chainradar.tip.v1', st); }
+  return st;
+}
+function tipStatus() {
+  if (edition() === 'personal') return { phase: 'personal', daysLeft: 0 };
+  var st = tipState();
+  return window.CRAnalysis.trialStatus(Date.now(), st.firstSeenAt, st.unlockedAt);
+}
+function tipLocked() { return tipStatus().phase === 'expired'; }
+function renderTrialBar() {
+  var bar = $('trialBar'); if (!bar) return;
+  var s = tipStatus();
+  if (s.phase === 'trial') {
+    bar.textContent = '试用期还剩 ' + s.daysLeft + ' 天 · 打赏 ≥1 USDT 可永久解锁（点此查看）';
+    bar.classList.add('show');
+  } else if (s.phase === 'expired') {
+    bar.textContent = '试用已结束 · 打赏 ≥1 USDT 解锁正常使用（点此查看，导出与 Bug 反馈不受限）';
+    bar.classList.add('show');
+  } else bar.classList.remove('show');
+  bar.onclick = function () { openTipModal(); };
+}
+function openTipModal() {
+  var m = $('tipModal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'tipModal';
+    m.innerHTML = '<div class="ai-sheet" role="dialog" aria-label="打赏解锁">' +
+      '<div class="drawer-head"><h2>打赏支持 · 解锁</h2>' +
+      '<button class="icon-btn" id="btnTipClose" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button></div>' +
+      '<div class="ai-detail-body" id="tipBody"></div></div>';
+    document.body.appendChild(m);
+    onEl('btnTipClose', function () { if (!tipLocked()) m.classList.remove('open');
+      else toast('试用已结束，打赏解锁后可正常使用；导出与 Bug 反馈不受限'); });
+    m.addEventListener('click', function (e) { if (e.target === m && !tipLocked()) m.classList.remove('open'); });
+  }
+  var s = tipStatus(), A = window.CRAnalysis;
+  var head = s.phase === 'personal'
+    ? '<p>个人版永久解锁，无打赏限制。打赏入口保留，自愿支持开发。</p>'
+    : s.phase === 'unlocked' ? '<p>已解锁，感谢支持！</p>'
+    : s.phase === 'trial' ? '<p>试用期还剩 <b>' + s.daysLeft + ' 天</b>。打赏至少 <b>1 USDT</b> 可永久解锁本机正常使用。</p>'
+    : '<p>试用已结束。打赏至少 <b>1 USDT</b> 解锁本机正常使用；数据导出与 Bug 反馈不受限。</p>';
+  $('tipBody').innerHTML = head +
+    '<p class="muted small">网络：Tron (TRC20) · 币种：USDT。请务必选 TRC20 网络，错链资产无法找回。' +
+    '打赏是自愿支持开发，不是投资，不承诺任何收益；解锁为本机标记，换设备需重新校验。</p>' +
+    '<img class="tip-qr" alt="USDT TRC20 打赏二维码" src="' + TIP_QR_DATA + '">' +
+    '<div class="tip-addr num">' + esc(A.TIP_ADDRESS) + '</div>' +
+    '<div class="btn-row" style="justify-content:center;margin-top:10px">' +
+    '<button class="btn sm" id="btnTipCopy">复制地址</button>' +
+    '<button class="btn sm" id="btnTipCheck">已打赏，校验解锁</button>' +
+    '<button class="btn ghost sm" id="btnTipBug">Bug 反馈</button></div>' +
+    '<div class="btn-row" style="justify-content:center;margin-top:8px">' +
+    '<input id="tipPassword" type="password" placeholder="解锁密码（测试用）" autocomplete="off" ' +
+    'style="background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 9px">' +
+    '<button class="btn ghost sm" id="btnTipPassword">密码解锁</button></div>' +
+    '<p class="muted small" id="tipMsg"></p>';
+  onEl('btnTipCopy', function () {
+    var done = function () { toast('打赏地址已复制'); };
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(A.TIP_ADDRESS).then(done, function () { toast(A.TIP_ADDRESS); });
+    else toast(A.TIP_ADDRESS);
+  });
+  onEl('btnTipBug', function () { m.classList.remove('open'); openAnalysis('bug'); });
+  onEl('btnTipCheck', function () { checkTipUnlock(); });
+  onEl('btnTipPassword', function () { checkTipPassword(); });
+  m.classList.add('open');
+}
+function checkTipUnlock() {
+  var msg = $('tipMsg'), A = window.CRAnalysis, st = tipState();
+  if (msg) msg.textContent = '正在查 Tron 链上入账…';
+  var since = (st.firstSeenAt || Date.now()) - 3600000;
+  var url = 'https://api.trongrid.io/v1/accounts/' + A.TIP_ADDRESS +
+    '/transactions/trc20?limit=50&contract_address=' + A.TIP_USDT_CONTRACT +
+    '&min_timestamp=' + since;
+  fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (json) {
+      var res = A.parseTronUsdtIncoming(json, A.TIP_ADDRESS, since);
+      if (res.enough) {
+        st.unlockedAt = Date.now(); st.unlockedTx = res.txs.length ? res.txs[0].txid : null;
+        save('chainradar.tip.v1', st);
+        renderTrialBar();
+        if (msg) msg.textContent = '校验通过：已入账 ' + res.totalUsdt.toFixed(2) + ' USDT，本机已解锁，感谢支持！';
+        toast('已解锁，感谢支持');
+        setTimeout(function () { var m = $('tipModal'); if (m) m.classList.remove('open'); }, 1200);
+      } else if (msg) {
+        msg.textContent = '暂未查到 ≥1 USDT 入账（查到 ' + res.totalUsdt.toFixed(2) +
+          ' USDT）。链上确认可能需要几分钟，打赏后稍等再点校验；确认网络选的是 Tron (TRC20)。';
+      }
+    }).catch(function (e) {
+      if (msg) msg.textContent = '校验请求失败（' + ((e && e.message) || e) +
+        '），网络恢复后可重试；已打赏不会丢失，稍后点「已打赏，校验解锁」即可。';
+    });
+}
+function checkTipPassword() {
+  var input = $('tipPassword'), msg = $('tipMsg');
+  var pw = input ? input.value.trim() : '';
+  if (!pw) { if (msg) msg.textContent = '请输入解锁密码。'; return; }
+  var done = function (hex) {
+    if (hex === window.CRAnalysis.TIP_PASSWORD_SHA256) {
+      var st = tipState(); st.unlockedAt = Date.now(); st.unlockedBy = 'password';
+      save('chainradar.tip.v1', st); renderTrialBar();
+      if (msg) msg.textContent = '密码正确，本机已永久解锁。';
+      toast('已解锁');
+      setTimeout(function () { var m = $('tipModal'); if (m) m.classList.remove('open'); }, 900);
+    } else if (msg) msg.textContent = '密码不正确。';
+  };
+  if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw)).then(function (buf) {
+      done(Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ('0' + b.toString(16)).slice(-2); }).join(''));
+    }).catch(function () { if (msg) msg.textContent = '校验失败，请重试。'; });
+  } else if (msg) msg.textContent = '当前环境不支持密码校验，请用打赏校验。';
+}
+function tipGuard(tab) {
+  if (!tipLocked()) return true;
+  if (tab === 'analysis' || tab === 'mine') return true; // 导出/Bug 反馈不锁
+  openTipModal();
+  return false;
+}
+function initTip() {
+  renderTrialBar();
+  if (tipLocked()) setTimeout(openTipModal, 800);
+}
+/* v3.11 组合筛选控件绑定：条件保存到本地，下次打开还在 */
+function initComboFilter() {
+  var f = window.CRAnalysis.normalizeComboFilter(state.comboFilter);
+  state.comboFilter = f;
+  var set = function (id, v) { var el = $(id); if (el) el.value = v; };
+  set('cfDir', f.dir); set('cfStrength', String(f.minStrength));
+  set('cfVolume', String(f.minVolumeUsd));
+  set('cfChgMin', f.changeMin == null ? '' : f.changeMin);
+  set('cfChgMax', f.changeMax == null ? '' : f.changeMax);
+  if ($('cfWatch')) $('cfWatch').checked = !!f.watchOnly;
+  var apply = function () {
+    state.comboFilter = window.CRAnalysis.normalizeComboFilter({
+      dir: $('cfDir') ? $('cfDir').value : 'all',
+      minStrength: $('cfStrength') ? Number($('cfStrength').value) : 0,
+      minVolumeUsd: $('cfVolume') ? Number($('cfVolume').value) : 0,
+      changeMin: $('cfChgMin') && $('cfChgMin').value !== '' ? Number($('cfChgMin').value) : null,
+      changeMax: $('cfChgMax') && $('cfChgMax').value !== '' ? Number($('cfChgMax').value) : null,
+      exchanges: (state.comboFilter && state.comboFilter.exchanges) || [],
+      watchOnly: !!($('cfWatch') && $('cfWatch').checked)
+    });
+    persist(); renderSymbolList();
+  };
+  ['cfDir', 'cfStrength', 'cfVolume', 'cfWatch'].forEach(function (id) {
+    if ($(id)) $(id).onchange = apply;
+  });
+  ['cfChgMin', 'cfChgMax'].forEach(function (id) {
+    if ($(id)) { $(id).onchange = apply; $(id).oninput = apply; }
+  });
+  onEl('cfClear', function () {
+    state.comboFilter = {}; state.exchangeFilter = '全部'; persist();
+    initComboFilter(); renderExchangeChips(state.poolSources); renderSymbolList();
+    toast('筛选条件已清除');
+  });
+}
+
 function init() {
-  applyColors(); applyTheme(); initLayoutUI(); bindEvents();
+  applyColors(); applyTheme(); initLayoutUI(); bindEvents(); initComboFilter(); initTip();
   setInterval(function () { var c = $('sbClock'); if (c) c.textContent = timeStr(Date.now()); }, 1000);
   /* 实时流订阅（新数据模块提供时启用，缺失走轮询） */
   API.subscribe(function (msg) {

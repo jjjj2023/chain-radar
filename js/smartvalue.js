@@ -20,7 +20,7 @@
 (function (global) {
 'use strict';
 
-var VERSION = '3.10';
+var VERSION = '3.11';
 var HOUR = 3600 * 1000;
 var DAY = 24 * HOUR;
 var FUTURE_TOLERANCE_MS = 5 * 60 * 1000; /* 时钟偏差容忍：略超 now 的动作仍算当前窗 */
@@ -437,7 +437,7 @@ function buildActivity(input) {
     time: biggestAct.time
   } : null;
 
-  /* 样本覆盖（v3.10）：入参 sampleInfo（smart.js getSmartActivity 的分层样本
+  /* 样本覆盖（v3.11）：入参 sampleInfo（smart.js getSmartActivity 的分层样本
    * 说明）透传为 sample.coverage；activeAddresses 缺失时按近24h动作实算，
    * 不编造 requested/poolSize/strictCount（未知为 null）。 */
   var activeAddresses = uniquePeople(acts.filter(function (a) {

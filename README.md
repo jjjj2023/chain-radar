@@ -62,3 +62,8 @@ An open-source crypto trading terminal for Android and Windows: smart-money trac
 
 ## 许可证
 MIT，见 [LICENSE](LICENSE)。
+
+
+## 试用与打赏解锁
+
+单版发布：首次打开试用 3 天，试用期底部有倒计时提示。试用结束后，打赏至少 **1 USDT**（网络 **Tron (TRC20)**，地址与二维码在 App 打赏页，务必选 TRC20 网络，错链资产无法找回）后，点「已打赏，校验解锁」，App 通过 Tron 公开接口校验入账后在本机永久解锁。打赏是自愿支持开发，不是投资，不承诺任何收益。解锁为本机标记，换设备需重新校验。数据导出与 Bug 反馈不锁。

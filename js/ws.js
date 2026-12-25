@@ -944,7 +944,7 @@
   CRWS.binanceStreamSymbol = binanceStreamSymbol;
   CRWS.coinFromBinanceSymbol = coinFromBinanceSymbol;
   CRWS.isAddress = isAddress;
-  CRWS.version = '3.10';
+  CRWS.version = '3.11';
 
   global.CRWS = CRWS;
   if (typeof module !== 'undefined' && module.exports) module.exports = CRWS;

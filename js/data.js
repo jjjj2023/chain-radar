@@ -193,6 +193,8 @@
     var coinOf = gateCoinOf(key), userOf = gateUserOf(key);
     var blUntil = Math.max(gateBlacklist[key] || 0, gateBlacklist[gateKeyNoRange(key)] || 0,
       symM2 ? (gateBlacklist['sym|' + host + '|' + symM2[1].toUpperCase()] || 0) : 0,
+      symM2 && host.indexOf('binance') >= 0
+        ? (gateBlacklist['sym|binance|' + symM2[1].toUpperCase()] || 0) : 0,
       coinOf ? (gateBlacklist[gateCoinKey(host, coinOf.type, coinOf.coin)] || 0) : 0,
       userOf ? (gateBlacklist[gateUserKey(host, userOf.type, userOf.user)] || 0) : 0);
     if (blUntil > now) {
@@ -254,6 +256,11 @@
       gateBlacklist[gateKeyNoRange(key)] = now + 60 * 60000; // 换时间桶也不绕过
       var symM = String(key).match(/[?&](?:symbol|currency_pair)=([A-Za-z0-9_\-]+)/);
       if (symM) gateBlacklist['sym|' + host + '|' + symM[1].toUpperCase()] = now + 60 * 60000; // 同主机同币跨端点全停
+      /* v3.11 aggTrades 等直连单主机 400：同币跨 Binance 家族主机黑名单
+         （klines/depth/aggTrades/bookTicker 换端点换主机都不再刷）；
+         不跨交易所——Binance 无此币不代表 Bybit/OKX 没有，独有币靠它们补位 */
+      if (symM && host.indexOf('binance') >= 0)
+        gateBlacklist['sym|binance|' + symM[1].toUpperCase()] = now + 60 * 60000;
       return { blacklistedMs: 60 * 60000 };
     }
     return {};
@@ -657,6 +664,96 @@
     var p = sourcePenalty[name];
     return (p && p.until > (now || Date.now())) ? p.until : 0;
   }
+  /* ── v3.11 源级熔断（circuit breaker）──
+     真机 v3.11：OKX 双域名连接失败各 49 次占主体。根源：OKX 在 Chen
+     网络不可达，但行情池每轮轮询合约+现货各试 www→my 双域名，
+     失败不记时间、下轮照刷。降权只改排序、不停请求，治不了整源不可达。
+     熔断按源组（okx/bybit/binance/hyperliquid，双域名同组）计数：
+     连续 3 次源级失败（网络/超时/5xx/403/451；400 参数错、限流暂停、
+     本地校验不算）→ 打开熔断长暂停 3→5→10→15 分钟递增，期间零网络
+     请求、本地直接拒绝（不进 Bug 总结），其他交易所补位；暂停到期只放
+     一个探针请求（单端点、合约现货不双刷），成功闭合清零，失败重开
+     更长暂停。健康分 0-100 供面板标注「不可用已降级」。 */
+  var CIRCUIT_THRESHOLD = 3;
+  var CIRCUIT_OPEN_MS = [180000, 300000, 600000, 900000];
+  var sourceCircuit = {}; // key -> {fails,opens,state,openUntil,probing,lastFailAt,lastOkAt,totalOk,totalFail}
+  function circuitOf(key) {
+    if (!sourceCircuit[key]) sourceCircuit[key] = { key: key, fails: 0, opens: 0,
+      state: 'closed', openUntil: 0, probing: false,
+      lastFailAt: null, lastOkAt: null, totalOk: 0, totalFail: 0 };
+    return sourceCircuit[key];
+  }
+  function circuitCountsAsFail(err) {
+    if (!err) return true;
+    if (err.code === 'LOCAL_INVALID' || err.code === 'BLACKLISTED' ||
+        err.code === 'RATE_LIMITED' || err.code === 'HOST_PAUSED' ||
+        err.code === 'SOURCE_CIRCUIT_OPEN') return false;
+    if (err.status === 400 || err.status === 404 || err.status === 422 ||
+        err.status === 429 || err.status === 418) return false;
+    return true;
+  }
+  /* 返回 {allow, probe, until, state}；probe=true 时已占探针位，调用方只试单端点 */
+  function circuitAllow(key, now) {
+    now = now || Date.now();
+    var c = circuitOf(key);
+    if (c.probing) return { allow: false, probe: false, state: 'half-open', until: c.openUntil };
+    if (c.state !== 'open') return { allow: true, probe: false, state: c.state, until: 0 };
+    if (now < c.openUntil) return { allow: false, probe: false, state: 'open', until: c.openUntil };
+    c.probing = true; c.state = 'half-open';
+    return { allow: true, probe: true, state: 'half-open', until: c.openUntil };
+  }
+  function circuitIsOpen(key, now) {
+    var c = sourceCircuit[key];
+    return !!(c && c.state === 'open' && c.openUntil > (now || Date.now()));
+  }
+  function recordCircuitResult(key, ok, err, now) {
+    now = now || Date.now();
+    var c = circuitOf(key);
+    if (ok) {
+      c.fails = 0; c.opens = 0; c.state = 'closed'; c.openUntil = 0;
+      c.probing = false; c.lastOkAt = now; c.totalOk++;
+      return c;
+    }
+    if (!circuitCountsAsFail(err)) { c.probing = false; return c; }
+    c.totalFail++; c.lastFailAt = now;
+    if (c.state === 'half-open' || c.probing) {
+      c.probing = false; c.opens++;
+      c.state = 'open';
+      c.openUntil = now + CIRCUIT_OPEN_MS[Math.min(c.opens - 1, CIRCUIT_OPEN_MS.length - 1)];
+      c.fails = CIRCUIT_THRESHOLD;
+      logRepair(key + ' 探针仍失败，熔断重开暂停约 ' +
+        Math.round((c.openUntil - now) / 60000) + ' 分钟，其他交易所补位');
+      return c;
+    }
+    c.fails++;
+    if (c.fails >= CIRCUIT_THRESHOLD && c.state !== 'open') {
+      c.opens = 1; c.state = 'open';
+      c.openUntil = now + CIRCUIT_OPEN_MS[0];
+      logRepair(key + ' 连续失败 ' + c.fails + ' 次，熔断暂停约 ' +
+        Math.round(CIRCUIT_OPEN_MS[0] / 60000) + ' 分钟（期间不发请求、其他交易所补位，到期单探针恢复）');
+    }
+    return c;
+  }
+  function circuitHealthScore(key, now) {
+    var c = sourceCircuit[key];
+    if (!c || (!c.totalOk && !c.totalFail)) return null;
+    if (circuitIsOpen(key, now)) return 0;
+    var total = c.totalOk + c.totalFail;
+    var score = Math.round(100 * c.totalOk / total) - c.fails * 15;
+    return Math.max(0, Math.min(100, score));
+  }
+  function circuitSnapshot(key, now) {
+    now = now || Date.now();
+    var c = circuitOf(key);
+    var open = circuitIsOpen(key, now);
+    return { key: key, state: open ? 'open' : c.state, open: open,
+      openUntil: open ? c.openUntil : null,
+      retryInMs: open ? c.openUntil - now : 0,
+      fails: c.fails, opens: c.opens, probing: !!c.probing,
+      lastFailAt: c.lastFailAt, lastOkAt: c.lastOkAt,
+      totalOk: c.totalOk, totalFail: c.totalFail,
+      score: circuitHealthScore(key, now) };
+  }
   /* 稳定排序：未降权在前、降权在后，组内保持原顺序 */
   function orderByPenalty(list, nameOf, now) {
     now = now || Date.now();
@@ -684,9 +781,23 @@
   }
   function fetchWithFailover(key, path, options, fetchFn, label) {
     var h = healthOf(key), eps = h.endpoints;
+    /* v3.11 熔断打开期间零网络：本地拒绝（不走 fetch、不进 Bug 总结），
+       调用方用其他交易所/缓存补位；到期只放一个探针且只试单端点。 */
+    var gate0 = circuitAllow(key);
+    if (!gate0.allow) {
+      h.status = '不可用已降级（熔断）';
+      var mins0 = Math.max(1, Math.round((gate0.until - Date.now()) / 60000));
+      var circErr = makeError('SOURCE_CIRCUIT_OPEN',
+        label + ' 当前网络不可达，已熔断降级，约 ' + mins0 +
+        ' 分钟后自动探针恢复（期间用其他交易所补位）', label);
+      circErr.blocked = 'circuit'; circErr.until = gate0.until;
+      return Promise.reject(circErr);
+    }
+    var isProbe = !!gate0.probe;
     var order = orderByPenalty(
       eps.map(function (_, i) { return (h.active + i) % eps.length; }),
       function (idx) { return key + '|' + eps[idx]; });
+    if (isProbe) order = order.slice(0, 1); // 探针只试一个端点，双域名不双刷
     var lastErr = null;
     var attempt = function (idx) {
       if (idx >= order.length) {
@@ -698,11 +809,13 @@
           label + ' 全部端点不可用' + (lastErr ? '：' + lastErr.message : ''), label,
           lastErr && lastErr.status !== undefined ? lastErr.status : undefined);
         downErr.lastError = lastErr;
+        recordCircuitResult(key, false, lastErr); // 一次调用只计一次源级失败
         return Promise.reject(downErr);
       }
       var ep = eps[order[idx]], t0 = Date.now();
       return fetchFn(ep + path, options).then(function (data) {
         recordSourceResult(key + '|' + ep, true);
+        recordCircuitResult(key, true);
         h.latencyMs = Date.now() - t0; h.okCount++; h.lastOkAt = Date.now();
         if (order[idx] !== h.active || idx > 0) {
           logRepair(label + ' 已自动切换到备用端点 ' + ep.replace('https://', ''));
@@ -717,6 +830,7 @@
         h.lastStatus = e && e.status !== undefined ? e.status : null;
         var stop = failoverStopReason(e);
         if (stop) {
+          recordCircuitResult(key, false, e); // 451/403 计源级失败，400/限流不计
           logRepair(label + ' 端点 ' + ep.replace('https://', '') + ' 失败（' +
             h.lastError.slice(0, 60) + '）；' + stop + '，直接失败换其他交易所/缓存补位');
           if (e && typeof e === 'object') { e.failoverStopped = true; e.endpoint = ep; }
@@ -736,11 +850,13 @@
   }
   function getSourceHealth() {
     return { sources: Object.keys(ENDPOINTS).map(function (k) {
-        var h = healthOf(k);
-        return { key: k, status: h.status, latencyMs: h.latencyMs,
+        var h = healthOf(k), circ = circuitSnapshot(k);
+        return { key: k,
+          status: circ.open ? '不可用已降级（熔断）' : h.status, latencyMs: h.latencyMs,
           activeEndpoint: h.endpoints[h.active], endpointCount: h.endpoints.length,
           okCount: h.okCount, failCount: h.failCount, lastOkAt: h.lastOkAt,
-          lastError: h.lastError, lastStatus: h.lastStatus != null ? h.lastStatus : null }; }),
+          lastError: h.lastError, lastStatus: h.lastStatus != null ? h.lastStatus : null,
+          circuit: circ, healthScore: circ.score }; }),
       sourcePenalties: Object.keys(sourcePenalty).map(function (k) {
         var p = sourcePenalty[k];
         return { name: k, fails: p.fails, demotedUntil: p.until > Date.now() ? p.until : null };
@@ -750,7 +866,8 @@
   function resetPoolCaches() {
     bnTickersCache = { at: 0, rows: null, inflight: null };
     poolCache = {}; tickersCache.at = 0;
-    logRepair('手动触发自动修复：全源重新检测');
+    sourceCircuit = {}; // 手动一键修复：清熔断立即全源探针
+    logRepair('手动触发自动修复：全源重新检测（熔断已清）');
   }
 
   /* Binance 现货全市场 24h（官方公开镜像）：扩充币种池到数百个 USDT 交易对 */
@@ -839,16 +956,32 @@
   }
   var poolCache = {};
   function loadPoolSource(key, url, parser, label, sourceKey, path) {
-    var c = poolCache[key] || (poolCache[key] = { at: 0, rows: null, inflight: null, ok: null });
+    var c = poolCache[key] || (poolCache[key] = { at: 0, rows: null, inflight: null, ok: null,
+      failCount: 0, nextRetryAt: 0 });
     if (c.rows && Date.now() - c.at < 60000) return Promise.resolve(c);
     if (c.inflight) return c.inflight;
+    /* v3.11 失败退避：旧版失败不记时间，每轮轮询照刷（OKX 双域名×合约现货
+       =每轮 4 请求）。失败后至少隔 60s 再试；源熔断打开时等到熔断到期
+       探针，不提前刷。期间返回旧缓存（可能为空）由其他交易所补位。 */
+    if (c.ok === false && Date.now() < (c.nextRetryAt || 0)) return Promise.resolve(c);
+    if (sourceKey && circuitIsOpen(sourceKey)) {
+      c.ok = false; c.nextRetryAt = circuitOf(sourceKey).openUntil;
+      return Promise.resolve(c);
+    }
     c.inflight = (sourceKey ? poolFetch(sourceKey, path, label)
       : fetchJson(url, { method: 'GET' }, 15000, label)).then(function (data) {
       var rows = parser(data);
-      if (rows.length) { c.rows = rows; c.at = Date.now(); c.ok = true; }
-      else c.ok = false;
+      if (rows.length) { c.rows = rows; c.at = Date.now(); c.ok = true; c.failCount = 0; c.nextRetryAt = 0; }
+      else { c.ok = false; c.failCount = (c.failCount || 0) + 1;
+        c.nextRetryAt = Date.now() + Math.min(300000, 60000 * Math.pow(2, c.failCount - 1)); }
       c.inflight = null; return c;
-    }).catch(function () { c.ok = false; c.inflight = null; return c; });
+    }).catch(function () {
+      c.ok = false; c.failCount = (c.failCount || 0) + 1; c.inflight = null;
+      var circUntil = sourceKey && circuitIsOpen(sourceKey) ? circuitOf(sourceKey).openUntil : 0;
+      c.nextRetryAt = Math.max(circUntil,
+        Date.now() + Math.min(300000, 60000 * Math.pow(2, c.failCount - 1)));
+      return c;
+    });
     return c.inflight;
   }
   function loadExtraPools() {
@@ -1206,7 +1339,9 @@
     attempts = attempts.map(function (a, i) {
       return { a: a, i: i,
         prefGroup: pref && pref.indexOf(a.name.split('-')[0]) >= 0 ? 0 : 1,
-        demoted: sourceDemotedUntil(a.name, nowOrd) ? 1 : 0 };
+        /* v3.11 熔断源竞速靠后（错峰更晚，胜出者出现即不发请求） */
+        demoted: (sourceDemotedUntil(a.name, nowOrd) ||
+          circuitIsOpen(a.name.split('-')[0], nowOrd)) ? 1 : 0 };
     }).sort(function (x, y) {
       return (x.prefGroup - y.prefGroup) || (x.demoted - y.demoted) || (x.i - y.i);
     }).map(function (x) { return x.a; });
@@ -2740,6 +2875,7 @@
     searchSymbols: searchSymbols,
     getFundFlow: getFundFlow,
     getSourceHealth: getSourceHealth, resetPoolCaches: resetPoolCaches,
+    getCircuitSnapshot: circuitSnapshot, /* v3.11 源熔断状态（面板/自测） */
     // 机构级扩展
     getCVD: getCVD,
     getBasis: getBasis,
@@ -2812,8 +2948,8 @@
 
   global.DataAPI = DataAPI;
   global.CRData = CRData;
-  DataAPI.version = '3.10';
-  CRData.version = '3.10';
+  DataAPI.version = '3.11';
+  CRData.version = '3.11';
   // 浏览器/WebView 自动启动实时层（allMids + 全市场强平）；Node 测试环境不自动连。
   // 如需禁用：引入 data.js 前设置 window.CR_DISABLE_AUTOSTART = true。
   if (typeof window !== 'undefined' && typeof WebSocket === 'function' &&
@@ -2835,6 +2971,10 @@
       gateCoinOf: gateCoinOf, gateCoinKey: gateCoinKey, validateHlBody: validateHlBody, hlPost: hlPost,
       recordSourceResult: recordSourceResult, sourceDemotedUntil: sourceDemotedUntil,
       orderByPenalty: orderByPenalty,
+      circuitAllow: circuitAllow, circuitIsOpen: circuitIsOpen,
+      recordCircuitResult: recordCircuitResult, circuitSnapshot: circuitSnapshot,
+      circuitHealthScore: circuitHealthScore, loadPoolSource: loadPoolSource,
+      resetPoolCaches: resetPoolCaches,
       binancePair: binancePair, binanceSpotPair: binanceSpotPair, isThousandKCoin: isThousandKCoin,
       failoverStopReason: failoverStopReason };
   }

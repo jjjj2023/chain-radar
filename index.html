@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.10 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.11 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -51,7 +51,7 @@
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.10</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.11</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -89,6 +89,7 @@
 
   <!-- 行情带 -->
   <div id="tickerTape" aria-label="行情带"><div class="tape-inner" id="tapeInner"><span class="skl skl-line w40"></span></div></div>
+  <div id="trialBar" role="button" title="查看试用与打赏解锁"></div>
 
   <!-- ══════════ 主区域 ══════════ -->
   <main id="mainGrid">
@@ -108,6 +109,16 @@
         <input id="leftSearch" type="search" placeholder="筛选：BTC / 比特币 / bitebi" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       </div>
       <div class="ex-chips" id="exChips"></div>
+      <div class="combo-filter" id="comboFilter" aria-label="组合筛选">
+        <select id="cfDir" title="AI 方向"><option value="all">方向不限</option><option value="long">做多</option><option value="short">做空</option><option value="both">多空明确</option></select>
+        <select id="cfStrength" title="AI 强度阈值"><option value="0">强度不限</option><option value="60">强度≥60</option><option value="70">强度≥70</option><option value="80">强度≥80</option></select>
+        <select id="cfVolume" title="24h 成交量阈值"><option value="0">量不限</option><option value="100000">量≥$10万</option><option value="1000000">量≥$100万</option><option value="10000000">量≥$1000万</option><option value="100000000">量≥$1亿</option></select>
+        <input id="cfChgMin" type="number" inputmode="decimal" placeholder="涨跌≥%" title="24h 涨跌幅下限 %">
+        <input id="cfChgMax" type="number" inputmode="decimal" placeholder="涨跌≤%" title="24h 涨跌幅上限 %">
+        <label class="cf-watch"><input id="cfWatch" type="checkbox">仅自选</label>
+        <button class="btn sm" id="cfClear" title="清除全部筛选条件">清除</button>
+        <span class="muted small" id="comboCount"></span>
+      </div>
       <div class="list-cols"><span>币种 / 24h量</span><span class="r">最新价</span><span class="r">24h%</span><button class="ai-hide" id="btnHideNeutral" title="隐藏中性币种，只看多空明确的">隐藏中性</button><span></span></div>
       <div class="scroll" id="symbolList"></div>
       <div class="left-foot">
@@ -315,7 +326,7 @@
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.10</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.11</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -491,7 +502,7 @@
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.10 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.11 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -520,7 +531,7 @@
 <aside id="agentDrawer" aria-label="Amani 智能体">
   <div class="drawer-head">
     <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.10</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.11</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
     <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
   <div class="agent-status num">
@@ -559,7 +570,7 @@
     <input id="agentInput" type="text" enterkeyhint="send" placeholder="问当前图：如「这个币能不能做多」「刚才的标注什么意思」" autocomplete="off">
     <button class="btn" type="submit">发送</button>
   </form>
-  <p class="agent-foot">v3.10 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+  <p class="agent-foot">v3.11 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
 </aside>
 
 <div id="signalBanner" hidden role="alert"></div>
@@ -575,6 +586,7 @@
 <script src="js/smartpro.js"></script>
 <script src="js/smartvalue.js"></script>
 <script src="js/tvpro.js"></script>
+<script src="js/edition.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
