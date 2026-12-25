@@ -1,11 +1,11 @@
-/* 链上雷达 v3.16 —— 出错直接反馈修复闭环
+/* 链上雷达 v3.17 —— 出错直接反馈修复闭环
  * 出错/崩溃已被 analysis.js 自动捕获记录；本模块把记录生成脱敏反馈包，
  * 用户点一下三选一提交：①GitHub Issue 预填 ②复制发飞机群 ③系统分享。
  * 没有服务器，App 不能后台自动把反馈发给 Amani；提交后 Amani 每日自查
  * 时查 GitHub Issues，修复后随新版本更新。Node 可 require 做单测。 */
 (function (global) {
   'use strict';
-  var VERSION = '3.16';
+  var VERSION = '3.17';
   var ISSUE_NEW = 'https://github.com/jjjj2023/chain-radar/issues/new';
   var TG_GROUP = 'https://t.me/lianshangleida';
   var MAX_ISSUE_BODY = 3200;   /* URL 预填长度上限，超了截断并注明 */

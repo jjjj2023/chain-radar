@@ -1,9 +1,9 @@
-/* 链上雷达 v3.16 —— 跟单员模式（纯逻辑，Node 可单测）
+/* 链上雷达 v3.17 —— 跟单员模式（纯逻辑，Node 可单测）
  * 跟单员列表：按评级分（胜率样本加权+30天盈亏+ROI+账户规模）排序；
  * 一键跟单默认模拟，真实默认关、手动开启需确认且带风控上限。 */
 (function (global) {
   'use strict';
-  var VERSION = '3.16';
+  var VERSION = '3.17';
   var KEY = 'chainradar.copyTrader.v1';
   function num(v, d) { if (v == null || v === '') return d; var n = Number(v); return isFinite(n) ? n : d; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }

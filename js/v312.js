@@ -12,7 +12,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.16';
+  var VERSION = '3.17';
 
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -614,6 +614,7 @@
     { title: '默认模拟，真实默认关', text: '自动跟单与下单默认模拟，真实下单需手动开启并二次确认；密钥只存本机。先模拟跑出样本再考虑其他。' }
   ];
   var CHANGELOG = [
+{ version: '3.17', date: '2026-12-25', items: ['聪明钱成交拉取修复：并发降至2+退避重试+限流排队等待+上次成功缓存降级，不再整屏失败','跟单员列表可上下滚动、聪明钱整页可滚','自选带单员搜索框（昵称/UID/0x地址）+手动添加显眼入口','新增说明：币安/欧易/Bybit 如何找带单员、看胜率回撤跟单人数、复制UID/地址添加'] },
 { version: '3.16', date: '2026-12-25', items: ['出错直接反馈修复：自动捕获生成脱敏反馈包，一键三通道提交（GitHub Issue预填/复制发飞机群/分享），Amani每日自查查Issues修复更新'] },
 { version: '3.15', date: '2026-12-25', items: ['新增飞机群组入口：「我的」页纸飞机按钮点我加入，官网同步'] },
     { version: '3.14', date: '2026-12-25', items: ['链上DEX数据源（DexScreener/GeckoTerminal）补充备份+偏差校验+新鲜度标注','信号多周期共振门槛与成绩单反馈调参（回测驱动，不承诺收益）','底部导航精简为5个高频入口，低频收进我的/更多，推荐路径','机构级质感：Ctrl+K命令面板、工作区保存恢复、表格排序密度、状态栏新鲜度、骨架屏与数字等宽'] },

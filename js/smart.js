@@ -34,7 +34,7 @@ var AI_KEY = 'chainradar.aiConfig.v1';
 var PROACTIVE_KEY = 'chainradar.proactiveSeen.v1';
 var LEADERBOARD_CACHE_MS = 5 * 60e3;
   var LEADERBOARD_STORE_KEY = 'chainradar.leaderboardPool.v2';
-var FILLS_CACHE_MS = 60e3;
+var FILLS_CACHE_MS = 120e3; /* v3.17 成交缓存120秒降请求量 */
 var STATE_CACHE_MS = 60e3;
 var ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 var DISCLAIMER = '规则/统计模型基于公开真实数据计算，仅供参考，非投资建议，不保证预测准确。';
@@ -264,8 +264,13 @@ Math.max(1, Math.round((_fc.until - _now) / 1000)) + ' 秒后重试（期间用�
 _fe.code = 'HTTP_' + _fc.status + '_CACHED'; _fe.status = _fc.status; _fe.cached = true;
 return Promise.reject(_fe);
 }
-if (_now < _piPauseUntil) return Promise.reject(new Error('请求过于频繁，已自动暂停约 ' +
-Math.max(1, Math.round((_piPauseUntil - _now) / 60000)) + ' 分钟后重试'));
+/* v3.17 限流暂停改为排队等待而非全员拒绝：旧版一遇429暂停最长10分钟，
+   期间60~100个地址全部瞬间失败=「全部地址成交拉取失败」整屏不可用。 */
+if (_now < _piPauseUntil) {
+var _wait = Math.min(_piPauseUntil - _now, 20000);
+return new Promise(function (res) { setTimeout(res, _wait); }).then(function () {
+return postInfo(body, timeoutMs); });
+}
 var _p = postInfoRaw(body, timeoutMs).then(function (d) {
 _piStrikes = 0; delete _piFailCache[_fk];
 _piCache[_key] = { at: Date.now(), data: d };
@@ -275,7 +280,7 @@ return d;
 }, function (e) {
 if (e && (e.status === 429 || /限流|429/.test(e.message || ''))) {
 _piStrikes++;
-_piPauseUntil = Date.now() + Math.min(600000, 30000 * Math.pow(2, _piStrikes - 1)) + Math.random() * 5000;
+_piPauseUntil = Date.now() + Math.min(60000, 5000 * Math.pow(2, _piStrikes - 1)) + Math.random() * 2000; /* v3.17 暂停5秒起、上限60秒 */
 } else if (e && (e.status === 500 || e.status === 502 || e.status === 503)) {
 _piFailCache[_fk] = { until: Date.now() + 120000, status: e.status };
 var _fks = Object.keys(_piFailCache);
@@ -386,6 +391,33 @@ fillsCache[address] = { at: c? c.at: 0, fills: c? c.fills: null, inflight: p};
 return p;
 }
 
+/* v3.17 成交拉取退避重试：网络/限流/5xx 重试2次（0.8s/2s+抖动），参数错不重试 */
+function fetchFillsRetry(address, timeoutMs, attemptN) {
+attemptN = attemptN || 0;
+return fetchFills(address, timeoutMs).catch(function (e) {
+var retryable = e && !e.localInvalid && (e.status === 429 || e.status >= 500 ||
+/网络|超时|限流|频繁/.test(e.message || ''));
+if (!retryable || attemptN >= 2) throw e;
+var delay = (attemptN === 0 ? 800 : 2000) + Math.random() * 600;
+return new Promise(function (res) { setTimeout(res, delay); })
+.then(function () { return fetchFillsRetry(address, timeoutMs, attemptN + 1); });
+});
+}
+var ACTIVITY_CACHE_KEY = 'chainradar.smartActivityCache.v317';
+function saveActivityCache(out) {
+try { storage.set(ACTIVITY_CACHE_KEY, JSON.stringify({
+actions: (out.actions || []).slice(0, 800), leaders: (out.leaders || []).slice(0, 100),
+addressCount: out.addressCount, totalFound: out.totalFound,
+sampleInfo: out.sampleInfo, source: out.source, note: out.note,
+updatedAt: out.updatedAt })); } catch (e) {}
+}
+function loadActivityCache() {
+var c = readJSON(ACTIVITY_CACHE_KEY, null);
+if (!c || !Array.isArray(c.actions) || !c.actions.length) return null;
+c.stale = true; c.degraded = true; c.errors = [];
+c.message = '实时拉取失败，已显示上次成功数据（缓存降级），稍后自动重试';
+return c;
+}
 var stateCache = {};
 function fetchState(address, force) {
 var c = stateCache[address];
@@ -821,8 +853,9 @@ error: '暂不可用',
 message: '聪明钱动作暂不可用：地址池为空（排行榜拉取失败且无关注地址）',
 source: source, updatedAt: Date.now() };
 }
-return mapLimit(uniq, 4, function (addr) {
-return fetchFills(addr).then(function (fills) {
+/* v3.17 并发4→2+退避重试：60~100地址并发4打爆限流是全失败主因 */
+return mapLimit(uniq, 2, function (addr) {
+return fetchFillsRetry(addr).then(function (fills) {
 return fills.filter(function (f) { return f.time >= since; }).map(function (f) {
 return { time: f.time, coin: f.coin, side: f.side, kind: f.kind,
 dir: f.dir, dirZh: f.dirZh, actionZh: f.actionZh, usd: f.usd,
@@ -843,7 +876,7 @@ var activeSeen = {};
 actions.forEach(function (a) { if (a.address) activeSeen[a.address] = true; });
 sampleInfo.activeAddresses = Object.keys(activeSeen).length;
 /* v3.16 样本不足自动扩池补位：活跃<15 且池<100 时扩到100个地址再拉一轮合并 */
-if (count >= 20 && sampleInfo.activeAddresses < 15 && uniq.length < 100 && !opts._expanded) {
+if (count >= 20 && sampleInfo.activeAddresses < 15 && uniq.length < 100 && !opts._expanded && errors.length < uniq.length * 0.3) { /* v3.17 失败率高不扩池，越扩越限流 */
 return getSmartActivity(Object.assign({}, opts, { addressCount: 100, _expanded: true }))
 .then(function (big) {
 if (big && !big.error && big.addressCount > uniq.length) {
@@ -861,12 +894,15 @@ var out = { actions: actions.slice(0, limit), leaders: leaders,
 addressCount: uniq.length, totalFound: totalFound, errors: errors,
 sampleInfo: sampleInfo,
 source: source, updatedAt: Date.now(),
-note: '样本为聪明钱地址池 ' + uniq.length + ' 个地址近24小时全部币种成交（' +
+degraded: errors.length > 0, note: '样本为聪明钱地址池 ' + uniq.length + ' 个地址近24小时全部币种成交（' + (errors.length ? errors.length + '个地址拉取失败已跳过，其余正常；' : '') +
 sampleInfo.tierNote + '，近24h有动作 ' + sampleInfo.activeAddresses + ' 个）' +
 (totalFound > limit ? '，共 ' + totalFound + ' 笔，列表保留最新 ' + limit + ' 笔' : '') };
-if (!totalFound && errors.length === uniq.length) {
+if (totalFound) { saveActivityCache(out); return out; }
+if (errors.length === uniq.length) {
+var cached = loadActivityCache();
+if (cached) return cached; /* v3.17 缓存降级不整屏失败 */
 out.error = '暂不可用';
-out.message = '聪明钱动作暂不可用：全部地址成交拉取失败';
+out.message = '聪明钱动作暂不可用：全部地址成交拉取失败（多为网络/限流，已自动降并发重试，稍后点立即重试）';
 }
 return out;
 }

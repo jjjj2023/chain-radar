@@ -1048,3 +1048,20 @@ table th{cursor:pointer;user-select:none}
 .ct-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .ct-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line,#22314d);border-radius:10px;font-size:13px}
 .ct-row .mini-btn{margin-left:auto}
+
+/* ── v3.17 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
+#smartView{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.ct-list{max-height:min(52dvh,560px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px}
+.ct-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.ct-search input{flex:1;min-width:200px;min-height:42px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);font-size:15px}
+.ct-search .btn{min-height:42px}
+.ct-guide{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel3);font-size:13px;line-height:1.65;color:var(--text2)}
+.ct-guide summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:32px}
+.ct-guide p{margin:6px 0}
+@media (max-width:768px){
+  body[data-mtab="smart"] #smartView{overflow-y:auto!important}
+  body[data-mtab="smart"] .smart-grid{flex:none;overflow:visible}
+  body[data-mtab="smart"] .smart-value{max-height:none;overflow:visible}
+  body[data-mtab="smart"] .tbl-wrap{max-height:60dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+  .ct-list{max-height:50dvh}
+}

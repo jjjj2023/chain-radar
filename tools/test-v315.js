@@ -5,7 +5,7 @@ const site=fs.readFileSync(process.env.HOME+'/workspace/chain-radar-github/docs/
 const TG='https://t.me/lianshangleida';
 assert.ok(app.includes(TG)&&app.includes('点我加入飞机群组'),'app TG button');
 assert.ok((site.match(new RegExp(TG.replace(/\//g,'\\/'),'g'))||[]).length>=3,'site TG buttons');
-assert.ok(site.includes('点我加入飞机群组')&&site.includes('v3.15'),'site label+version');
+assert.ok(site.includes('点我加入飞机群组')&&site.includes('v3.17'),'site label+version');
 assert.ok(!site.includes('>'+TG+'<'),'no long url visible on site');
-assert.ok(html.includes('ver-badge">v3.15'),'version badge');
+assert.ok(html.includes('ver-badge">v3.17'),'version badge');
 console.log('v315 tests passed: 5');
