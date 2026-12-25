@@ -4,11 +4,14 @@
 
 An open-source crypto trading terminal for Android and Windows: smart-money tracking, AI chart interpretation, real-time long/short signals, paper trading and risk-controlled copy trading.
 
-当前版本：**v3.15**
+当前版本：**v3.16**
 
 官网：https://jjjj2023.github.io/chain-radar/ ｜ 下载：https://github.com/jjjj2023/chain-radar/releases ｜ [✈ 点我加入飞机群组](https://t.me/lianshangleida)
 
 ## 功能
+
+### v3.16 新增
+- 出错一键反馈修复（GitHub Issue/飞机群/分享）、自动模拟止损修复、聪明钱扩池、跟单员模式（欧易带单自动提取+手动添加+选定自动同步，模拟默认）
 
 ### v3.15 新增
 - 官网与软件「我的」页新增纸飞机按钮「点我加入飞机群组」，点击自动跳转

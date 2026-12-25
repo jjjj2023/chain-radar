@@ -218,7 +218,7 @@
   var listingCache = { ts: 0, items: [] };
   api.listingHTML = function () {
     if (!listingCache.items.length) return '';
-    return '<div class="pane-card"><h3>一手消息 · 多渠道公开聚合（公告/快讯/链上） <span class="ver-badge">v3.14</span></h3>' +
+    return '<div class="pane-card"><h3>一手消息 · 多渠道公开聚合（公告/快讯/链上） <span class="ver-badge">v3.15</span></h3>' +
       listingCache.items.map(function (n) {
         var d = n.time ? new Date(n.time) : null;
         var ts = d ? (String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')) : '--';

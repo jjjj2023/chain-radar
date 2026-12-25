@@ -12,7 +12,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.12';
+  var VERSION = '3.13';
 
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -614,6 +614,7 @@
     { title: '默认模拟，真实默认关', text: '自动跟单与下单默认模拟，真实下单需手动开启并二次确认；密钥只存本机。先模拟跑出样本再考虑其他。' }
   ];
   var CHANGELOG = [
+    { version: '3.13', date: '2026-12-25', items: ['自动模拟收紧：阈值78、入场确认60秒、追涨过滤、最小持仓与冷却（回测旧362笔36.2%/-$252 → 新42笔40.5%/+$8，样本有限不承诺）','大额提醒门槛默认$800K','数据缺失明示降级'] },
     { version: '3.12', date: '2026-12-25', items: [
       '信号可信度：标注带同类信号本地回测（胜率/样本/盈亏比/期望/回撤）、置信度 A/B/C/D 分级与失效条件；新增信号成绩单（含亏损如实展示）',
       'AI 参谋：多周期+聪明钱+资金费率+清算密集区+持仓综合，一句话结论+证据链+突破/跌破剧本+模拟仓位区间',

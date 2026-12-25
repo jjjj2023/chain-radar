@@ -706,13 +706,19 @@ return num0(r.accountValue) >= 100000 && num0(r.pnlMonth) >= 10000 && num0(r.roi
 return num0(r.accountValue) >= 100000 && num0(r.pnlMonth) >= 10000 && num0(r.roiMonth) >= 0.01;} },
 { key: 'positive', test: function (r) {
 return num0(r.accountValue) >= 100000 && num0(r.pnlMonth) > 0;} },
+{ key: 'week', sortKey: 'pnlWeek', test: function (r) { /* v3.16 多来源扩池：近7天盈利 */
+return num0(r.accountValue) >= 50000 && num0(r.pnlWeek) > 0;} },
+{ key: 'active', sortKey: 'vlmMonth', test: function (r) { /* 活跃巨鲸：大账户+月成交活跃 */
+return num0(r.accountValue) >= 500000 && num0(r.vlmMonth) > 0;} },
 { key: 'fallback', test: function () { return true;} }
 ];
 var strictCount = list.filter(tiers[0].test).length;
-var picked = [], seen = {}, tierCounts = { strict: 0, relaxed: 0, positive: 0, fallback: 0 };
+var picked = [], seen = {}, tierCounts = { strict: 0, relaxed: 0, positive: 0, week: 0, active: 0, fallback: 0 };
 var tierByAddress = {}, widestTier = null;
 for (var ti = 0; ti < tiers.length && picked.length < requested; ti++) {
-var cands = list.filter(tiers[ti].test).sort(byPnl);
+var sk = tiers[ti].sortKey;
+var cands = list.filter(tiers[ti].test).sort(sk ? function (a, b) {
+return num0(b[sk]) - num0(a[sk]) || byPnl(a, b);} : byPnl);
 for (var ci = 0; ci < cands.length && picked.length < requested; ci++) {
 var addr = normalizeAddress(cands[ci].address);
 if (!addr || seen[addr]) continue;
@@ -770,7 +776,7 @@ return pool;
 */
 function getSmartActivity(opts) {
 opts = opts || {};
-var count = clampInt(opts.addressCount, 20, 1, 100);
+var count = clampInt(opts.addressCount, 60, 1, 100); /* v3.16 地址池扩到60 */
 var limit = clampInt(opts.limit, 2000, 1, 2000);
 var since = num(opts.sinceMs) !== null ? num(opts.sinceMs) : Date.now() - 24 * 3600e3;
 var source = 'Hyperliquid聪明钱成交（地址池+关注列表）';
@@ -786,7 +792,7 @@ poolSize: pi.poolSize !== undefined? pi.poolSize: pool.addresses.length,
 strictCount: pi.strictCount !== undefined? pi.strictCount: 0,
 activeAddresses: 0,
 tier: pi.tier || null,
-tierCounts: pi.tierCounts || { strict: 0, relaxed: 0, positive: 0, fallback: 0 },
+tierCounts: pi.tierCounts || { strict: 0, relaxed: 0, positive: 0, week: 0, active: 0, fallback: 0 },
 tierNote: pi.tierNote || '聪明钱地址池拉取失败，样本为空'
 };
 var addrs = pool.addresses.slice();
@@ -836,6 +842,21 @@ var totalFound = actions.length;
 var activeSeen = {};
 actions.forEach(function (a) { if (a.address) activeSeen[a.address] = true; });
 sampleInfo.activeAddresses = Object.keys(activeSeen).length;
+/* v3.16 样本不足自动扩池补位：活跃<15 且池<100 时扩到100个地址再拉一轮合并 */
+if (count >= 20 && sampleInfo.activeAddresses < 15 && uniq.length < 100 && !opts._expanded) {
+return getSmartActivity(Object.assign({}, opts, { addressCount: 100, _expanded: true }))
+.then(function (big) {
+if (big && !big.error && big.addressCount > uniq.length) {
+big.sampleInfo = big.sampleInfo || sampleInfo;
+big.sampleInfo.expandedFrom = uniq.length;
+big.sampleInfo.tierNote = (big.sampleInfo.tierNote || '') + '（活跃样本不足，已自动扩池至' + big.addressCount + '个地址）';
+return big;
+}
+return finishActivity();
+}, function () { return finishActivity(); });
+}
+return finishActivity();
+function finishActivity() {
 var out = { actions: actions.slice(0, limit), leaders: leaders,
 addressCount: uniq.length, totalFound: totalFound, errors: errors,
 sampleInfo: sampleInfo,
@@ -848,6 +869,7 @@ out.error = '暂不可用';
 out.message = '聪明钱动作暂不可用：全部地址成交拉取失败';
 }
 return out;
+}
 });
 }).catch(function (e) {
 return { actions: [], leaders: [], addressCount: 0, totalFound: 0,
@@ -1245,7 +1267,7 @@ function getConsensus(symbol, opts) {
 opts = opts || {};
 var _coin = normalizeCoin(symbol);
 /* 缓存键带 sample/includeWatchlist/filterNoise：不同样本量不得互相串缓存 */
-var _ck = _coin? _coin + '|sample=' + clampInt(opts.sample, 20, 1, 100) +
+var _ck = _coin? _coin + '|sample=' + clampInt(opts.sample, 60, 1, 100) +
 '|watch=' + (opts.includeWatchlist !== false? 1: 0) + '|noise=' + (opts.filterNoise? 1: 0): '';
 if (!_ck || opts.positions || opts.addresses) return getConsensusRaw(symbol, opts);
 var _c = _consCache[_ck];
@@ -1269,7 +1291,7 @@ function getConsensusRaw(symbol, opts) {
 opts = opts || {};
 var coin = normalizeCoin(symbol);
 if (!coin) return Promise.resolve(unavailable('币种不能为空', null));
-var sample = clampInt(opts.sample, 20, 1, 100); /* v3.5 样本降频保核心 */
+var sample = clampInt(opts.sample, 60, 1, 100); /* v3.5 样本降频保核心 */
 if (Array.isArray(opts.positions)) {
 var injected = computeConsensus(opts.positions, { symbol: coin, flatCount: opts.flatCount });
 injected.sampleSize = num(opts.sampleSize) !== null ? num(opts.sampleSize) : injected.holders;
@@ -1308,6 +1330,11 @@ liquidationPx: p.liquidationPx, unrealizedPnl: p.unrealizedPnl
 });
 });
 });
+var holderCount = {}; positions.forEach(function (x) { holderCount[x.address] = 1; });
+if (!opts._expanded && !opts.addresses && Object.keys(holderCount).length < 5 && sample < 100) {
+return getConsensusRaw(symbol, Object.assign({}, opts, { sample: 100, _expanded: true }))
+.then(function (big) { if (big && !big.error) big.expandedFrom = sample; return big; });
+}
 var finish = function (posList, excluded) {
 /* 与 computeConsensus 同一口径（含人数/空仓/集中度打折），不再另算一份未打折分 */
 var base = computeConsensus(posList, { symbol: coin, flatCount: flatCount });
@@ -1666,7 +1693,7 @@ if (!api) return Promise.resolve(noDataAPI());
 var coin = normalizeCoin(symbol) || 'BTC';
 var since24h = Date.now() - 86400e3;
 return Promise.all([
-attempt(getConsensus(coin, { sample: clampInt(opts.sample, 20, 1, 100)})),
+attempt(getConsensus(coin, { sample: clampInt(opts.sample, 60, 1, 100)})),
 attempt(getWhaleMarkers(coin, 500, { sinceMs: since24h, addressCount: 20})),
 attempt(api.getSignalInputs(coin, {})),
 attempt(api.getKlines(coin, '1h', 120))

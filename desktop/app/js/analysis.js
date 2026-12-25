@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.12';
+  var VERSION = '3.13';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -260,7 +260,8 @@
     var anomalies = input.anomalies || [];
     var missing = [];
     if (!factors.length) missing.push('信号因子（等行情/共识数据返回）');
-    if (!consensus) missing.push('聪明钱共识');
+    if (!consensus) missing.push('聪明钱共识（接口未返回或样本不足，参谋已降级并明示，不编造）');
+    if (input.whaleFlow == null) missing.push('大额资金流（暂不可用时用大额成交流替代并标注）');
     if (input.funding == null && input.fundingPct8h == null && input.fundingAnnualizedPct == null) missing.push('资金费率');
     if (!paper || !paper.totalTrades) missing.push('模拟盘成交样本（先跑模拟跟单积累）');
     if (!cfg) missing.push('模拟盘参数');
@@ -375,11 +376,11 @@
         (paper.winRate < 45 || paper.winRate >= 60))
       missing.push('模拟样本 ≥50 笔再据胜率调参（现 ' + paper.totalTrades + ' 笔，暂不调胜率/金额门槛）');
     if (largeUsd != null) {
-      if (anomalies.length >= 4 && largeUsd < 500000)
+      if (anomalies.length >= 4 && largeUsd < 800000)
         suggest('alert-large-up', '大额提醒门槛提高一档',
           '异常异动 ' + anomalies.length + ' 条，提醒偏密', fmtUsd(largeUsd), fmtUsd(largeUsd * 2),
           { type: 'reminder', patch: { largeUsd: largeUsd * 2 } }, '减少刷屏，只留更重要的异动');
-      else if (!anomalies.length && largeUsd >= 500000)
+      else if (!anomalies.length && largeUsd > 800000)
         suggest('alert-large-down', '大额提醒门槛降低一档',
           '当前无异常且门槛偏高，可能漏掉异动', fmtUsd(largeUsd), fmtUsd(Math.max(10000, largeUsd / 2)),
           { type: 'reminder', patch: { largeUsd: Math.max(10000, largeUsd / 2) } }, '更早发现大额资金动作');
@@ -1035,18 +1036,32 @@
   /* ── v3.2 自动模拟下单（纯模拟，绝不连真实资金；默认关） ── */
   var AUTOSIM_KEY = 'chainradar.autosim.v1';
   function defaultAutoSimConfig() {
-    return { enabled: false, threshold: 70, amountUsd: 100, leverage: 3,
-      stopLossPct: 3, takeProfitPct: 6, maxPositions: 3, direction: 'both', feeRate: 0.0005,
-      dailyLossLimitUsd: 500, stopCooldownMs: 900000, slippageBps: 5, fundingRate8h: 0.0001,
-      stopLossBasis: 'margin-pct' }; /* v3.6 止损/止盈为保证金口径%（价格变动%×杠杆） */
+    /* v3.13：v3.12 优化总结模拟胜率 6.5%（31笔）。根因：24h动量追涨入场+
+       信号消失即平仓来回摩擦（手续费+滑点每笔约$0.6）+止损3%保证金=1%价格太紧。
+       新默认：阈值78、止损6%/止盈12%保证金、最多2仓、入场确认60秒、
+       最小持仓30分钟（信号消失类）、同币平仓后冷却30分钟、24h涨跌>18%不追。 */
+    return { enabled: false, threshold: 78, amountUsd: 100, leverage: 3,
+      stopLossPct: 6, takeProfitPct: 12, maxPositions: 2, direction: 'both', feeRate: 0.0005,
+      dailyLossLimitUsd: 500, stopCooldownMs: 3600000, slippageBps: 5, fundingRate8h: 0.0001,
+      confirmMs: 60000, minHoldMs: 1800000, reentryCooldownMs: 1800000,
+      maxChasePct: 18, exitBand: 20, cfgVer: 313,
+      stopLossBasis: 'margin-pct' }; /* 止损/止盈为保证金口径%（价格变动%×杠杆） */
   }
   function createAutoSim(storage, key) {
     storage = storage || defaultStorage(); key = key || AUTOSIM_KEY;
     var st;
     try { st = JSON.parse(storage.getItem(key) || 'null'); } catch (e) { st = null; }
     if (!st || !st.config) st = { config: defaultAutoSimConfig(), positions: [], trades: [], equity: 10000, peak: 10000, curve: [] };
+    var rawCfgVer = st.config.cfgVer;
     st.config = Object.assign(defaultAutoSimConfig(), st.config);
     if (!st.cooldowns) st.cooldowns = {};
+    if (!st.pending) st.pending = {};
+    /* v3.13 一次性迁移：旧默认参数（阈值70/止损3/止盈6）升级为新默认，保留开关/金额/方向 */
+    if (rawCfgVer !== 313) {
+      var keep = { enabled: st.config.enabled, amountUsd: st.config.amountUsd,
+        direction: st.config.direction, leverage: st.config.leverage };
+      st.config = Object.assign(defaultAutoSimConfig(), keep);
+    }
     function clampCfg(c) { /* v3.6 钳制：杠杆≤20、单笔≤$100000、止损≤50%保证金、止盈≤500% */
       c.threshold = clampN(c.threshold, 50, 99);
       c.maxPositions = Math.max(1, Math.min(20, c.maxPositions | 0));
@@ -1056,6 +1071,12 @@
       c.takeProfitPct = clampN(c.takeProfitPct, 0, 500);
       c.dailyLossLimitUsd = clampN(c.dailyLossLimitUsd, 0, 100000);
       c.stopCooldownMs = clampN(c.stopCooldownMs, 0, 86400000);
+      c.confirmMs = clampN(c.confirmMs == null ? 60000 : c.confirmMs, 0, 3600000);
+      c.minHoldMs = clampN(c.minHoldMs == null ? 1800000 : c.minHoldMs, 0, 86400000);
+      c.reentryCooldownMs = clampN(c.reentryCooldownMs == null ? 1800000 : c.reentryCooldownMs, 0, 86400000);
+      c.maxChasePct = clampN(c.maxChasePct == null ? 18 : c.maxChasePct, 1, 1000);
+      c.exitBand = clampN(c.exitBand == null ? 20 : c.exitBand, 0, 50);
+      c.cfgVer = 313;
       c.stopLossBasis = 'margin-pct';
       return c;
     }
@@ -1104,9 +1125,10 @@
           else if (st.config.takeProfitPct > 0 && movePct >= st.config.takeProfitPct) reason = '触发止盈';
           else if (ai.direction !== '中性' && ai.direction !== '数据不足' && ai.direction !== pos.direction &&
                    ai.strength >= st.config.threshold) reason = '信号反向';
-          else if (ai.direction === '中性' || ai.direction === '数据不足' ||
-                   (ai.strength != null && ai.strength < st.config.threshold - 12)) reason = '信号消失';
-          if (reason) { if (reason === '触发止损') st.cooldowns[pos.symbol] = at;
+          else if ((ai.direction === '中性' || ai.direction === '数据不足' ||
+                   (ai.strength != null && ai.strength < st.config.threshold - (st.config.exitBand || 20))) &&
+                   at - pos.openAt >= (st.config.minHoldMs || 0)) reason = '信号消失';
+          if (reason) { st.cooldowns[pos.symbol] = at;
             events.push({ type: 'close', trade: close(pos, t.price, reason, at) }); }
         });
         var dayStart = new Date(at); dayStart.setHours(0, 0, 0, 0);
@@ -1117,12 +1139,29 @@
         var cands = (tickers || []).map(function (t) { return { t: t, ai: scoreDirection(t) }; })
           .filter(function (x) { return x.ai.strength != null && x.ai.strength >= st.config.threshold &&
             (st.config.direction === 'both' || x.ai.direction === st.config.direction); })
+          .filter(function (x) { /* v3.13 追涨杀跌过滤：24h已涨跌>18%不再追，日内极端位置不追 */
+            var chg = x.t.change != null ? x.t.change : x.t.change24hPct;
+            if (chg != null && Math.abs(chg) > (st.config.maxChasePct || 18)) return false;
+            if (x.t.high > x.t.low && x.t.price > 0) {
+              var rp = (x.t.price - x.t.low) / (x.t.high - x.t.low);
+              if (x.ai.direction === '做多' && rp > 0.95 && chg > 10) return false;
+              if (x.ai.direction === '做空' && rp < 0.05 && chg < -10) return false;
+            }
+            return true; })
           .sort(function (a, b) { return b.ai.strength - a.ai.strength; });
+        /* v3.13 入场确认：信号须持续 confirmMs 才开仓，滤掉闪烁信号 */
+        var candKeys = {};
+        cands.forEach(function (x) { var k = x.t.symbol + '|' + x.ai.direction; candKeys[k] = 1;
+          if (!st.pending[k]) st.pending[k] = at; });
+        Object.keys(st.pending).forEach(function (k) { if (!candKeys[k]) delete st.pending[k]; });
+        cands = cands.filter(function (x) {
+          return at - (st.pending[x.t.symbol + '|' + x.ai.direction] || at) >= (st.config.confirmMs || 0); });
         for (var i = 0; i < cands.length && st.positions.length < st.config.maxPositions; i++) {
           var c = cands[i];
           if (st.positions.some(function (x) { return x.symbol === c.t.symbol; })) continue;
-          if (st.config.stopCooldownMs > 0 && st.cooldowns[c.t.symbol] &&
-              at - st.cooldowns[c.t.symbol] < st.config.stopCooldownMs) continue; /* 止损后同币冷却 */
+          var cdMs = Math.max(st.config.stopCooldownMs || 0, st.config.reentryCooldownMs || 0);
+          if (cdMs > 0 && st.cooldowns[c.t.symbol] &&
+              at - st.cooldowns[c.t.symbol] < cdMs) continue; /* 平仓后同币冷却，防来回摩擦 */
           if (!(c.t.price > 0)) continue;
           var pos = { symbol: c.t.symbol, direction: c.ai.direction, strength: c.ai.strength,
             entry: c.t.price, amountUsd: st.config.amountUsd, leverage: st.config.leverage, openAt: at };

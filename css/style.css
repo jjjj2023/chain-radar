@@ -1045,3 +1045,6 @@ table th{cursor:pointer;user-select:none}
 
 .urgent-banner{position:fixed;left:12px;right:12px;top:12px;z-index:10000;background:#3a0d12;border:2px solid #e5484d;border-radius:14px;padding:16px;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .urgent-banner b{font-size:18px;color:#ff8a8e}
+.ct-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ct-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line,#22314d);border-radius:10px;font-size:13px}
+.ct-row .mini-btn{margin-left:auto}

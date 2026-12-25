@@ -21,7 +21,7 @@
 (function (global) {
 'use strict';
 
-var VERSION = '3.12';
+var VERSION = '3.13';
 var DISCLAIMER = '规则/统计模型基于公开数据计算，仅供参考，非投资建议，不保证预测准确。';
 var FUNDING_BASELINE_ANNUAL_PCT = 11; /* 与 smart.js/analysis.js 统一：年化约 11% 为中性中心 */
 
