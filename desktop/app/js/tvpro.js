@@ -23,7 +23,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '3.13';
+  var VERSION = '3.14';
   var FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   var BACKTEST_DISCLAIMER = '仅模拟参考，不构成投资建议；历史回测不代表未来收益';
 

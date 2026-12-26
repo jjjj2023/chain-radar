@@ -4,11 +4,17 @@
 
 An open-source crypto trading terminal for Android and Windows: smart-money tracking, AI chart interpretation, real-time long/short signals, paper trading and risk-controlled copy trading.
 
-当前版本：**v3.20**
+当前版本：**v3.22**
 
 官网：https://jjjj2023.github.io/chain-radar/ ｜ 下载：https://github.com/jjjj2023/chain-radar/releases ｜ [✈ 点我加入飞机群组](https://t.me/lianshangleida)
 
 ## 功能
+
+### v3.22 新增
+- K线周期不再冒充：补位源无等价周期时跳过（Bybit 无 3d、Gate/MEXC 无 3m），不再拿日线当 3 日线、5 分钟当 3 分钟算指标信号；界面过期版本号统一 v3.22
+
+### v3.21 新增
+- MEXC K线周期格式修复：1h→60m、1w→1W，MEXC 补位源不再因周期格式被拒（400 Invalid interval），K线多一路可用数据源
 
 ### v3.20 新增
 - 启动修复：启动页最长3秒强制进入界面，数据后台加载，请求超时兜底+缓存先行，失败中文重试，不再一直打转

@@ -15,7 +15,7 @@
  *   mobile  412x915  -> <out>/mobile-412x915.png   (touch + mobile emulation)
  * <out> defaults to ~/workspace/your_files/chain-radar/screenshots/
  * Console errors / uncaught exceptions / failed requests are printed and
- * written to <out>/console-report-v317.txt (+ .json). Exit code is 0 when both
+ * written to <out>/console-report-v318.txt (+ .json). Exit code is 0 when both
  * screenshots were taken; pass --strict to exit 1 if JS errors were seen.
  */
 'use strict';
@@ -202,8 +202,8 @@ async function main() {
         try{var __rows=[];for(var i=0;i<30;i++)__rows.push({address:'0x'+String(i+1000).padStart(40,'a'),pnl:5000000-i*120000,roi:180-i*4,winRate:72-i,accountValue:9000000-i*200000,trades:300-i*5});
 localStorage.setItem('chainradar.leadersCache.v1',JSON.stringify(__rows));
 localStorage.setItem('chainradar.leadersAt.v1',String(Date.now()-40*60000));
-if(!/Mobile/.test(navigator.userAgent))localStorage.setItem('chainradar.onboard.v317',JSON.stringify({doneAt:1}));else localStorage.removeItem('chainradar.onboard.v317');
-localStorage.setItem('chainradar.consHistory.v317',JSON.stringify({BTC:[{time:Date.now()-7200000,score:-35,longPct:32},{time:Date.now()-3600000,score:5,longPct:52},{time:Date.now()-600000,score:38,longPct:69}]}));
+if(!/Mobile/.test(navigator.userAgent))localStorage.setItem('chainradar.onboard.v318',JSON.stringify({doneAt:1}));else localStorage.removeItem('chainradar.onboard.v318');
+localStorage.setItem('chainradar.consHistory.v318',JSON.stringify({BTC:[{time:Date.now()-7200000,score:-35,longPct:32},{time:Date.now()-3600000,score:5,longPct:52},{time:Date.now()-600000,score:38,longPct:69}]}));
 localStorage.setItem('chainradar.ui.v2',JSON.stringify({symbol:'BTC',period:'1h'}))}catch(e){} window.__mockCandles=[]; let __px=88000; const __nowH=Math.floor(Date.now()/3600000)*3600000;
         for(let i=0;i<220;i++){ const __o=__px; __px=88000*(1+0.09*Math.sin(i/8)+i*0.0006)*(i>=207?1.03:1);
           window.__mockCandles.push({t:__nowH-(219-i)*3600000,o:String(__o),h:String(Math.max(__o,__px)*1.001),l:String(Math.min(__o,__px)*0.999),c:String(__px),v:String(i>=207?4000:1000+(i%5)*300),n:10}); }
@@ -266,7 +266,7 @@ localStorage.setItem('chainradar.ui.v2',JSON.stringify({symbol:'BTC',period:'1h'
         ['smart', `(function(){ var sk=document.getElementById('onboardSkip'); if(sk) sk.click();
           var t=document.querySelector('[data-mtab="smart"]'); if(t) t.click();
           var sv=document.getElementById('smartView');
-          return 'smartScrollH='+(sv?sv.scrollHeight:0)+' clientH='+(sv?sv.clientHeight:0)+' search='+!!document.getElementById('ctSearch')+' ver='+document.body.innerText.includes('v3.17'); })()`],
+          return 'smartScrollH='+(sv?sv.scrollHeight:0)+' clientH='+(sv?sv.clientHeight:0)+' search='+!!document.getElementById('ctSearch')+' ver='+document.body.innerText.includes('v3.18'); })()`],
         ['copysearch', `(function(){ var ct=document.getElementById('copyTrader'); if(ct) ct.scrollIntoView();
           var inp=document.getElementById('ctSearch'); if(inp){inp.value='0x'; inp.dispatchEvent(new Event('input',{bubbles:true}));}
           var list=document.querySelector('.ct-list');
@@ -275,14 +275,14 @@ localStorage.setItem('chainradar.ui.v2',JSON.stringify({symbol:'BTC',period:'1h'
           return 'guide='+(d?d.innerText.slice(0,200).split(String.fromCharCode(10)).join(' '):'none'); })()`],
       ] : [
         ['terminal', `(function(){ var sk=document.getElementById('onboardSkip'); if(sk) sk.click();
-          return 'ver='+document.body.innerText.includes('v3.17'); })()`],
+          return 'ver='+document.body.innerText.includes('v3.18'); })()`],
       ];
       for (const [name, expr] of scenarios) {
         const rr = await S('Runtime.evaluate', { expression: expr, returnByValue: true });
         console.log('[' + vp.name + '-' + name + ']', String(rr.result && rr.result.value).slice(0, 100));
         await sleep(name==='advisor'?3500:1100);
         const shot = await S('Page.captureScreenshot', { format: 'png', fromSurface: true });
-        const file = path.join(OUT_DIR, `v317-${vp.name}-${name}-${vp.width}x${vp.height}.png`);
+        const file = path.join(OUT_DIR, `v318-${vp.name}-${name}-${vp.width}x${vp.height}.png`);
         fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
         const sizeKb = Math.round(fs.statSync(file).size / 1024);
         console.log(`[${vp.name}-${name}] ${file} (${sizeKb} KB)`);
@@ -305,10 +305,10 @@ localStorage.setItem('chainradar.ui.v2',JSON.stringify({symbol:'BTC',period:'1h'
     ``, `Console entries (error/warning/exception/network-failed): ${report.console.length}, errors: ${errors.length}`,
     ...report.console.map((c) => `[${c.viewport}] ${c.kind}: ${c.text}`),
   ];
-  fs.writeFileSync(path.join(OUT_DIR, 'console-report-v317.txt'), lines.join('\n') + '\n');
-  fs.writeFileSync(path.join(OUT_DIR, 'console-report-v317.json'), JSON.stringify(report, null, 2));
+  fs.writeFileSync(path.join(OUT_DIR, 'console-report-v318.txt'), lines.join('\n') + '\n');
+  fs.writeFileSync(path.join(OUT_DIR, 'console-report-v318.json'), JSON.stringify(report, null, 2));
   console.log(lines.slice(4).join('\n') || 'no console entries');
-  console.log(`report: ${path.join(OUT_DIR, 'console-report-v317.txt')}`);
+  console.log(`report: ${path.join(OUT_DIR, 'console-report-v318.txt')}`);
   if (STRICT && errors.length) { console.error(`STRICT: ${errors.length} JS/network errors`); process.exit(1); }
 }
 

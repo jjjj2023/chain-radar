@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.20';
+  var VERSION = '3.22';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -1664,7 +1664,7 @@
     ];
   }
 
-  /* ── v3.20 监控提醒：默认全行情扫描所有币种异动/信号（Chen 纠正：要全行情，
+  /* ── v3.21 监控提醒：默认全行情扫描所有币种异动/信号（Chen 纠正：要全行情，
    * 不是只盯K线图里单一货币）。单币监控保留为可选模式（K线图内「监控此币」），
    * 自选监控为中间档。三种模式区别在UI标注清楚。 ── */
   var SIGNAL_ALERT_KEY = 'chainradar.signalAlert.v1';
@@ -1693,7 +1693,7 @@
     if (!st || !st.config) st = { config: defaultSignalAlertConfig(), last: {}, history: [], monitors: [] };
     if (!Array.isArray(st.monitors)) st.monitors = [];
     st.monitors = st.monitors.map(normMonitor).filter(Boolean);
-    /* v3.20 迁移：旧默认 watch 改为全行情 all（Chen 明确要全行情）；迁移后用户
+    /* v3.21 迁移：旧默认 watch 改为全行情 all（Chen 明确要全行情）；迁移后用户
      * 自己改的模式以 scopeV319 标记保留，不再被覆盖。 */
     if (!st.config.scopeV319) { st.config.scope = 'all'; st.config.scopeV319 = true; }
     st.config = Object.assign(defaultSignalAlertConfig(), st.config);

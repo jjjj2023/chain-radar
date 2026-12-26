@@ -50,7 +50,7 @@
   /* 千倍币（Hyperliquid k 前缀 / Binance 1000 前缀）已知名单，符号判定用 */
   var MEME_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1 };
 
-  var DEFAULT_TIMEOUT = 12000;
+  var DEFAULT_TIMEOUT = 8000; /* v3.21 请求超时兜底，慢网不拖启动 */
   var BINANCE_TIMEOUT = 5000;
   var TICKERS_CACHE_MS = 15000;
 
@@ -1208,13 +1208,18 @@
     if (ALIASES[base]) add(ALIASES[base].toUpperCase());
     return out;
   }
+  /* v3.22 周期映射铁律：补位源没有等价周期就返回 null 跳过该源，
+   * 绝不拿别的周期冒充所选周期（指标/信号/时间轴会按错周期算）。
+   * OKX 全周期有等价；Bybit 无 3d（旧版 '3d'->'D' 日线冒充，已删）；
+   * Gate/MEXC 无 3m（旧版 '3m'->'5m' 冒充，已删）。HL/Binance 直传
+   * 原周期（两家均支持全部 INTERVALS 周期），ws.js 同理直传。 */
   function okxBar(interval) {
     return { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H',
       '2h': '2H', '4h': '4H', '8h': '8H', '12h': '12H', '1d': '1D', '3d': '3D', '1w': '1W', '1M': '1M' }[interval] || null;
   }
   function bybitInterval(interval) {
     return { '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30', '1h': '60',
-      '2h': '120', '4h': '240', '8h': '480', '12h': '720', '1d': 'D', '3d': 'D', '1w': 'W', '1M': 'M' }[interval] || null;
+      '2h': '120', '4h': '240', '8h': '480', '12h': '720', '1d': 'D', '1w': 'W', '1M': 'M' }[interval] || null;
   }
   function normCandleRows(rows) {
     var byT = {}, out = [];
@@ -1257,8 +1262,16 @@
     }));
   }
   function gateInterval(interval) {
-    return { '1m': '1m', '3m': '5m', '5m': '5m', '15m': '15m', '30m': '30m',
+    return { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
       '1h': '1h', '4h': '4h', '1d': '1d' }[interval] || null;
+  }
+  /* MEXC 现货 K线周期格式与 Binance 不同：1h 必须写 60m、1w 写 1W
+   * （v3.21 修复）。3m/2h/12h/3d 不支持（实测返回 400 Invalid interval）；
+   * v3.22 起 3m 也不再映射到 5m 冒充——无等价周期一律返回 null，
+   * 该源直接跳过、由其他源补位，不发注定 400 的请求、不拿错周期算指标。 */
+  function mexcInterval(interval) {
+    return { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
+      '1h': '60m', '4h': '4h', '8h': '8h', '1d': '1d', '1w': '1W', '1M': '1M' }[interval] || null;
   }
   /* 单源单符号尝试；返回 rows（可空）或抛错。fetch 全部走多端点自愈。 */
   function klineSourceAttempts(symbol, interval, lim, endTime, preferred) {
@@ -1327,8 +1340,9 @@
           { method: 'GET' }, 8000, 'Gate').then(parseGateCandles);
       });
       add('mexc-spot', 'MEXC现货 ' + v + 'USDT', function () {
+        var iv = mexcInterval(interval); if (!iv) return Promise.resolve([]);
         return fetchJson('https://api.mexc.com/api/v3/klines?symbol=' + v +
-          'USDT&interval=' + interval + '&limit=' + Math.min(lim, 1000),
+          'USDT&interval=' + iv + '&limit=' + Math.min(lim, 1000),
           { method: 'GET' }, 8000, 'MEXC').then(parseBinanceCandles);
       });
     });
@@ -2948,8 +2962,8 @@
 
   global.DataAPI = DataAPI;
   global.CRData = CRData;
-  DataAPI.version = '3.13';
-  CRData.version = '3.13';
+  DataAPI.version = '3.14';
+  CRData.version = '3.14';
   // 浏览器/WebView 自动启动实时层（allMids + 全市场强平）；Node 测试环境不自动连。
   // 如需禁用：引入 data.js 前设置 window.CR_DISABLE_AUTOSTART = true。
   if (typeof window !== 'undefined' && typeof WebSocket === 'function' &&
@@ -2965,7 +2979,7 @@
       fetchWithFailover: fetchWithFailover, getSourceHealth: getSourceHealth, ENDPOINTS: ENDPOINTS,
       symbolVariants: symbolVariants, okxBar: okxBar, bybitInterval: bybitInterval,
       parseOkxCandles: parseOkxCandles, parseBybitCandles: parseBybitCandles,
-      parseBinanceCandles: parseBinanceCandles, parseGateCandles: parseGateCandles, gateInterval: gateInterval, klineSourceAttempts: klineSourceAttempts,
+      parseBinanceCandles: parseBinanceCandles, parseGateCandles: parseGateCandles, gateInterval: gateInterval, mexcInterval: mexcInterval, klineSourceAttempts: klineSourceAttempts,
       gateKey: gateKey, gateKeyNoRange: gateKeyNoRange, gateTtl: gateTtl, gateCheck: gateCheck,
       gateOnError: gateOnError, gateOnSuccess: gateOnSuccess, gateStats: gateStats, fetchJson: fetchJson,
       gateCoinOf: gateCoinOf, gateCoinKey: gateCoinKey, validateHlBody: validateHlBody, hlPost: hlPost,

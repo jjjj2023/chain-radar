@@ -108,11 +108,11 @@ var DEFAULT_RISK = {
 var DEFAULT_PAPER = {
   initialBalance: 10000, orderUsd: 100, sizing: 'fixed', // fixed | proportional
   sizeRatio: 0.01, maxOrderUsd: 1000, leverage: 1, maxLeverage: 1, // leverage/maxLeverage=信号杠杆封顶
-  stopLossPct: 5, takeProfitPct: 10, feeRate: 0.0005, // v3.13 模拟止盈10%价格（旧0=不止盈，盈利单回吐）
+  stopLossPct: 5, takeProfitPct: 10, feeRate: 0.0005, // v3.14 模拟止盈10%价格（旧0=不止盈，盈利单回吐）
   dailyLossLimit: 500, // 模拟单日熔断 USD（默认 $500；显式设 0 才关闭）
   slippageBps: LIMITS.slippageBps, fundingRate8h: LIMITS.fundingRate8h,
   stopCooldownMs: LIMITS.stopCooldownMs, stopLossBasis: STOP_LOSS_BASIS,
-  filters: { minSizeUsd: 50000, minWinRate: 55, whitelist: [], blacklist: [], coins: [], sides: [] }, // v3.13 模拟过滤收紧（旧0/0噪音单全进，胜率6.5%）
+  filters: { minSizeUsd: 50000, minWinRate: 55, whitelist: [], blacklist: [], coins: [], sides: [] }, // v3.14 模拟过滤收紧（旧0/0噪音单全进，胜率6.5%）
   maintenanceMarginRate: 0.005 // 强平模拟维持保证金率
 };
 var DEFAULT_COPY = {
@@ -160,7 +160,7 @@ var S = freshState();
     S.paper.config.filters = Object.assign(clone(DEFAULT_PAPER.filters), (S.paper.config || {}).filters || {});
     S.auto.risk = Object.assign(clone(DEFAULT_RISK), S.auto.risk || {});
     S.auto.copy = Object.assign(clone(DEFAULT_COPY), S.auto.copy || {});
-    /* v3.13 迁移：模拟过滤旧默认0/0、止盈0 升为收紧默认（仅当仍为旧默认时） */
+    /* v3.14 迁移：模拟过滤旧默认0/0、止盈0 升为收紧默认（仅当仍为旧默认时） */
     if (!S.paper.config.filters.minSizeUsd) S.paper.config.filters.minSizeUsd = 50000;
     if (!S.paper.config.filters.minWinRate) S.paper.config.filters.minWinRate = 55;
     if (!S.paper.config.takeProfitPct) S.paper.config.takeProfitPct = 10;

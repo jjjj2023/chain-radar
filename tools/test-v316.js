@@ -2,13 +2,13 @@ const fs=require('fs'),assert=require('assert');
 const F=require('../js/feedback.js');
 const A=require('../js/analysis.js');
 let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok',name);};
-ok('version',()=>assert.strictEqual(F.version,'3.20'));
+ok('version',()=>assert.strictEqual(F.version,'3.22'));
 ok('package from summary',()=>{
   const s=A.createBugStore({getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
   s.record({kind:'js-error',message:'Cannot read x api_key=SECRET123456 0x'+'a'.repeat(40),stack:'at foo (app.js:1)'});
-  const pkg=F.buildPackage(s.summarize(),{version:'3.20',device:'安卓 · 412x915',symbol:'BTC',period:'1h'});
-  assert.ok(pkg.title.includes('[反馈] v3.20'));
-  assert.ok(pkg.text.includes('版本：v3.20')&&pkg.text.includes('错误摘要'));
+  const pkg=F.buildPackage(s.summarize(),{version:'3.22',device:'安卓 · 412x915',symbol:'BTC',period:'1h'});
+  assert.ok(pkg.title.includes('[反馈] v3.22'));
+  assert.ok(pkg.text.includes('版本：v3.22')&&pkg.text.includes('错误摘要'));
   assert.ok(!pkg.text.includes('SECRET123456'),'sanitized key');
   assert.ok(!pkg.text.includes('0x'+'a'.repeat(40)),'sanitized address');
   assert.strictEqual(pkg.groupCount,1);
@@ -31,15 +31,15 @@ ok('app three channels + crash prompt',()=>{
   assert.ok(app.includes('出错一键反馈修复')&&app.includes('复制发飞机群')&&app.includes('分享反馈'));
   assert.ok(app.includes('installCrashPrompt(showCrashFeedback)')&&app.includes('刚才出错了，已自动记录'));
   assert.ok(app.includes('不能后台自动发给 Amani'));
-  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.20'));
+  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.22'));
 });
 ok('site feedback button',()=>{
   const site=fs.readFileSync(process.env.HOME+'/workspace/chain-radar-github/docs/index.html','utf8');
   assert.ok(site.includes('反馈问题')&&site.includes('github.com/jjjj2023/chain-radar/issues/new'));
-  assert.ok(site.includes('v3.20'));
+  assert.ok(site.includes('v3.22'));
 });
 console.log('v316 tests passed:',n);
-// ── v3.20 自动模拟修复（Chen 实盘日志：22笔胜率40.9% PF0.63）──
+// ── v3.22 自动模拟修复（Chen 实盘日志：22笔胜率40.9% PF0.63）──
 function mem(){const m={};return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;},removeItem:k=>{delete m[k];}};}
 ok('ESPORTS止损封顶',()=>{
   const sim=A.createAutoSim(mem(),'t1');

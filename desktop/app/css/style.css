@@ -1022,3 +1022,55 @@ kbd{background:var(--panel3);border:1px solid var(--border2);border-bottom-width
   .grade-row .grade-reason{display:none}
   .onboard-card{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
+
+/* v3.14: advisor mobile tab + dex card + 5-tab nav */
+body[data-mtab="advisor"] #mainGrid{display:none!important}
+body[data-mtab="advisor"] #bottomPanel{display:flex;height:auto;min-height:0;flex:1}
+body[data-mtab="advisor"] #bottomPanel .bottom-body{padding:12px;overflow-y:auto}
+.dex-card{padding:8px 10px;border-top:1px solid var(--border,#2a2f3a);font-size:12px;line-height:1.5}
+#mobileNav button{flex:1;min-height:52px}
+/* v3.14 机构级质感 */
+.cmd-palette{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding-top:12vh}
+.cmd-box{width:min(560px,92vw);background:var(--panel,#161a23);border:1px solid var(--border,#2a2f3a);border-radius:12px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.cmd-box input{width:100%;padding:11px 12px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:transparent;color:inherit;font-size:15px}
+.cmd-list{max-height:46vh;overflow-y:auto;margin:8px 0;display:flex;flex-direction:column;gap:2px}
+.cmd-item{text-align:left;padding:10px 12px;border-radius:8px;background:transparent;border:0;color:inherit;cursor:pointer;font-size:14px}
+.cmd-item.on,.cmd-item:hover{background:rgba(255,200,60,.14)}
+body.density-compact table td,body.density-compact table th{padding:3px 6px!important;font-size:12px}
+table th{cursor:pointer;user-select:none}
+.num,td.num,.tbl-wrap td{font-variant-numeric:tabular-nums}
+.skl{border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(255,255,255,.14),rgba(255,255,255,.06));background-size:200% 100%;animation:skl 1.2s infinite}
+@keyframes skl{to{background-position:-200% 0}}
+.left-drop{position:relative;max-height:300px;overflow-y:auto;margin:4px 8px}
+
+.urgent-banner{position:fixed;left:12px;right:12px;top:12px;z-index:10000;background:#3a0d12;border:2px solid #e5484d;border-radius:14px;padding:16px;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.urgent-banner b{font-size:18px;color:#ff8a8e}
+.ct-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ct-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line,#22314d);border-radius:10px;font-size:13px}
+.ct-row .mini-btn{margin-left:auto}
+
+/* ── v3.19 聪明钱整页滚动 + 跟单列表触摸滚动 + 自选带单员搜索/说明 ── */
+#smartView{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.ct-list{max-height:min(52dvh,560px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding-right:2px}
+.ct-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.ct-search input{flex:1;min-width:200px;min-height:42px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);font-size:15px}
+.ct-search .btn{min-height:42px}
+.ct-guide{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel3);font-size:13px;line-height:1.65;color:var(--text2)}
+.ct-guide summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:32px}
+.ct-guide p{margin:6px 0}
+@media (max-width:768px){
+  body[data-mtab="smart"] #smartView{overflow-y:auto!important}
+  body[data-mtab="smart"] .smart-grid{flex:none;overflow:visible}
+  body[data-mtab="smart"] .smart-value{max-height:none;overflow:visible}
+  body[data-mtab="smart"] .tbl-wrap{max-height:60dvh;overflow:auto;-webkit-overflow-scrolling:touch}
+  .ct-list{max-height:50dvh}
+}
+
+/* ── v3.19 全行情监控条 + 单币监控列表 ── */
+.coin-monitor-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;font-size:12px;border-bottom:1px solid var(--border,#223)}
+.cm-mode{color:var(--muted,#9aa)} .cm-mode.cm-all{color:#ffd54a;font-weight:600}
+.cm-list{display:flex;flex-wrap:wrap;gap:6px}
+.cm-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--border,#334);border-radius:999px;padding:2px 6px}
+.cm-chip.on{border-color:#ffd54a} .cm-chip.off{opacity:.45}
+.cm-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:12px;padding:2px 3px;min-height:28px}
+#btnMonitorCoin{min-height:36px}
