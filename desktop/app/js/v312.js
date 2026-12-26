@@ -12,7 +12,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.22';
+  var VERSION = '3.24';
 
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -313,10 +313,22 @@
       evidence.push({ name: '我的持仓', value: r2(pnl), dir: '持仓',
         text: '当前 ' + myPos.length + ' 笔持仓，浮动盈亏 ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' USDT（模拟/只读同步口径）' });
     }
+    /* v3.23 因子冲突降权 + 数据缺失降级：趋势与聪明钱反向、或多周期
+       互相冲突时综合分向中性收缩；聪明钱/资金费率缺失扣置信并标注。 */
+    var conflict = false;
+    if (trendScore != null && cons != null && Math.abs(trendScore) > 10 && Math.abs(cons) > 15 &&
+        Math.sign(trendScore) !== Math.sign(cons)) conflict = true;
+    var posPeriods = periodRows.filter(function(r){return r.score>8;}).length;
+    var negPeriods = periodRows.filter(function(r){return r.score<-8;}).length;
+    if (posPeriods && negPeriods) conflict = true;
+    var degraded = [];
+    if (cons == null) degraded.push('聪明钱共识暂不可用（已降级：不计该因子、置信度扣分）');
+    if (fund == null) degraded.push('资金费率暂不可用（已降级：不计费率因子、置信度扣分）');
     var composite = null;
     if (trendScore != null || cons != null) {
       composite = Math.round(clamp(
         (trendScore || 0) * 0.55 + (cons || 0) * 0.35 + fundAdj, -100, 100));
+      if (conflict) composite = Math.round(composite * 0.6); /* 冲突降权40% */
     }
     var stance = composite == null ? '数据不足，先观察'
       : composite > 30 ? '偏多' : composite < -30 ? '偏空'
@@ -333,6 +345,14 @@
           Math.sign(r.score) === -Math.sign(composite) && Math.abs(r.score) > 8;
       }).length,
       riskScore: input.riskScore });
+    if (conflict) { conf.score = Math.max(5, conf.score - 12);
+      conf.reasons.push('因子冲突，已降权：综合分收缩40%、置信度扣12分，仓位权重减半');
+      conf.grade = conf.score >= 78 ? 'A' : conf.score >= 65 ? 'B' : conf.score >= 50 ? 'C' : 'D';
+      conf.label = { A: 'A · 较高置信', B: 'B · 中等置信', C: 'C · 低置信', D: 'D · 仅观察' }[conf.grade]; }
+    if (degraded.length) { conf.score = Math.max(5, conf.score - degraded.length * 6);
+      degraded.forEach(function(d){ conf.reasons.push(d); });
+      conf.grade = conf.score >= 78 ? 'A' : conf.score >= 65 ? 'B' : conf.score >= 50 ? 'C' : 'D';
+      conf.label = { A: 'A · 较高置信', B: 'B · 中等置信', C: 'C · 低置信', D: 'D · 仅观察' }[conf.grade]; }
     var atrPct = null;
     periodRows.forEach(function (r) { if (r.period === '1h' && r.atrPct != null) atrPct = r.atrPct; });
     if (atrPct == null && periodRows.length) atrPct = periodRows[0].atrPct;
@@ -345,7 +365,7 @@
     return {
       symbol: symbol, price: price, composite: composite, stance: stance,
       conclusion: conclusion, evidence: evidence, periodRows: periodRows,
-      trendScore: trendScore, confidence: conf, missing: missing,
+      trendScore: trendScore, confidence: conf, missing: missing, conflict: conflict, degraded: degraded,
       scenarios: {
         breakout: { trigger: sr.resistanceNear,
           text: sr.resistanceNear ? '突破近端阻力 ' + fmtPx(sr.resistanceNear) + ' 且放量站稳，偏多剧本打开' +
@@ -363,7 +383,15 @@
       support: sr.support, resistance: sr.resistance,
       supportNear: sr.supportNear, resistanceNear: sr.resistanceNear,
       simPosition: positionRange(conf.score, atrPct, input.riskScore),
-      invalidation: conf.invalidation,
+      plain: composite == null ? '一句话：数据不够，先别动手，等数据回来。' : Math.abs(composite) <= 10 ? '一句话：方向不明，观望为主，别硬做。' : composite > 10 ? '一句话：偏多但别追高，等回调确认、定好失效位再小仓模拟。' : '一句话：偏空但别追空，等反抽确认、定好失效位再小仓模拟。',
+      arbitration: conflict ? '冲突仲裁：多因子反向，已降权收缩综合分、置信扣分，仓位权重减半，等一方胜出再加仓'
+        : degraded.length ? '降级仲裁：' + degraded.join('；') + '，结论可信度已下调'
+        : '因子同向/中性，无冲突仲裁，顺综合分方向观察',
+      strategy: input.regime === 'extreme' ? '极端情绪策略：防反转、杠杆最低、单笔减半'
+        : input.regime === 'volatile' ? '高波动策略：放宽止损距离、减小仓位、避追单'
+        : input.regime === 'range' ? '震荡策略：区间高抛低吸，突破放量再跟'
+        : '趋势策略：顺势回调确认，逆势只小仓试探',
+      invalidation: conf.invalidation + (sr.supportNear && composite > 10 ? '（参考失效位：跌破 ' + fmtPx(sr.supportNear) + '）' : sr.resistanceNear && composite < -10 ? '（参考失效位：突破 ' + fmtPx(sr.resistanceNear) + '）' : ''),
       note: 'AI 参谋为本地规则综合（多周期/共识/费率/清算/持仓），不承诺收益；默认模拟。'
     };
   }
@@ -614,7 +642,9 @@
     { title: '默认模拟，真实默认关', text: '自动跟单与下单默认模拟，真实下单需手动开启并二次确认；密钥只存本机。先模拟跑出样本再考虑其他。' }
   ];
   var CHANGELOG = [
-{ version: '3.22', date: '2026-12-26', items: ['K线周期不再冒充：Bybit 无 3d、Gate/MEXC 无 3m 时跳过该补位源，不再拿日线当 3 日线、5 分钟当 3 分钟算指标信号','界面过期版本号清理（智能体页脚/当前图解读等统一 v3.22）'] },
+{ version: '3.24', date: '2026-12-27', items: ['减法可信版：首页只留机会/自选异动/风险三块，打开先看结论','数据可信度条：来源/更新时间/样本/延迟/缺失明示，无数据标未知不编造','信号成绩单前置到首页：样本/胜率/盈亏比/失效先看再信信号','全市场费率/OI/爆仓表、聪明钱证据卡、代币安全分、叙事热度、K线回放训练','打赏文案：1U以上金额随意（至少1U）'] },
+{ version: '3.23', date: '2026-12-26', items: ['按17:43优化总结收紧信号过滤：模拟单笔$100→$50、杠杆3x→2x、入场确认60→120秒（做空180秒）、追涨过滤18%→15%（回测阈值78+为0单故阈值保持76）、同币每日最多1次，旧默认自动迁移','极端情绪降杠杆提醒：风险≥65时明示防反转连环清算、杠杆降到最低','因子冲突降权：趋势与聪明钱/多周期反向时综合分收缩40%、置信扣12分、仓位权重减半','聪明钱/资金费率缺失降级标注：不计因子、置信扣分、不编造'] },
+{ version: '3.22', date: '2026-12-26', items: ['K线周期不再冒充：Bybit 无 3d、Gate/MEXC 无 3m 时跳过该补位源，不再拿日线当 3 日线、5 分钟当 3 分钟算指标信号','界面过期版本号清理（智能体页脚/当前图解读等统一 v3.23）'] },
 { version: '3.21', date: '2026-12-26', items: ['MEXC K线周期格式修复：1h 改传 60m、3m 改传 5m、1w 改传 1W，MEXC 补位源不再因周期格式被拒（400），K线多一路可用数据源'] },
 { version: '3.20', date: '2026-12-26', items: ['启动修复：启动页最长3秒强制进入界面，数据后台加载不再卡启动','请求超时兜底+缓存先行，失败中文原因与重试，不再一直打转'] },
 { version: '3.19', date: '2026-12-25', items: ['监控提醒默认全行情监控：扫描所有币种做多/做空信号与异动，提醒带币种/方向/强度/价格，点击跳K线，震动按强度分级可关','单币监控保留为可选：K线图内「监控此币」，监控列表可增删/暂停/切换；自选监控为中间档，三种模式区别已标注'] },

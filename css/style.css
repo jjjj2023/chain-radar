@@ -1074,3 +1074,26 @@ table th{cursor:pointer;user-select:none}
 .cm-chip.on{border-color:#ffd54a} .cm-chip.off{opacity:.45}
 .cm-chip button{background:none;border:0;color:inherit;cursor:pointer;font-size:12px;padding:2px 3px;min-height:28px}
 #btnMonitorCoin{min-height:36px}
+
+/* v3.24 首页减法 */
+#homeView{grid-column:1/-1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px}
+.home-wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px}
+.home-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.home-head h2{font-size:20px}
+.cred-bar{display:flex;flex-wrap:wrap;gap:6px 12px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);font-size:12.5px}
+.cred-bar .bad{color:#f59e0b;font-weight:700}
+.home-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.home-card{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;min-width:0}
+.home-card h3{font-size:15px;margin-bottom:8px}
+.home-row{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--border);color:inherit;padding:9px 2px;cursor:pointer;font-size:13.5px;min-height:44px}
+.home-row b{font-size:14px}.home-row .r{margin-left:auto;text-align:right}
+.tbl324{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl324 th,.tbl324 td{padding:7px 6px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+.tbl324 th:first-child,.tbl324 td:first-child{text-align:left}
+.tbl324-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.evidence-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.replay-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.replay-bar button{min-height:42px;padding:8px 14px}
+@media(max-width:768px){.home-grid{grid-template-columns:1fr}#homeView{padding:10px 10px 76px}
+ body[data-mtab="home"] #mainGrid{display:block!important}body[data-mtab="home"] #homeView{display:block!important}
+ body[data-mtab="home"] #leftPanel,body[data-mtab="home"] #centerPanel,body[data-mtab="home"] #rightPanel,body[data-mtab="home"] #bottomPanel{display:none!important}}

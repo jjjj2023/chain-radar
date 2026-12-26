@@ -5,7 +5,7 @@ let n=0; function ok(c,m){assert(c,m);n++;}
 function mem(seed){const m=Object.assign({},seed||{});return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;},_m:m};}
 const d=A.defaultAutoSimConfig();
 ok(d.threshold===76&&d.stopLossPct===6&&d.takeProfitPct===12&&d.maxPositions===2,'new defaults');
-ok(d.confirmMs===60000&&d.minHoldMs===1800000&&d.maxChasePct===18,'filters default');
+ok(d.confirmMs===120000&&d.minHoldMs===3600000&&d.maxChasePct===15,'filters default');
 // migration old config
 const old=mem({'chainradar.autosim.v1':JSON.stringify({config:{enabled:true,threshold:70,stopLossPct:3,takeProfitPct:6,amountUsd:200,direction:'做多'},positions:[],trades:[],equity:10000,peak:10000,curve:[]})});
 const s1=A.createAutoSim(old);
@@ -19,13 +19,13 @@ ok(s2.positions().length===0,'chase filter blocks +30%');
 const s3=A.createAutoSim(mem()); s3.setConfig({enabled:true});
 const t=[{symbol:'BTC',price:100,change:15,volume:1e9,high:104,low:85}];
 s3.tick(t,2000000); ok(s3.positions().length===0,'confirm pending');
-s3.tick(t,2000000+61000); ok(s3.positions().length===1,'confirmed entry');
+s3.tick(t,2000000+121000); ok(s3.positions().length===1,'confirmed entry');
 // min hold: signal disappears immediately, no close before 30min
 const flat=[{symbol:'BTC',price:100,change:0.2,volume:1e9,high:105,low:92}];
 s3.tick(flat,2000000+120000); ok(s3.positions().length===1,'min hold blocks churn exit');
-s3.tick(flat,2000000+61000+1800000); ok(s3.positions().length===0,'exit after min hold');
+s3.tick(flat,2000000+121000+3600000); ok(s3.positions().length===0,'exit after min hold');
 // reentry cooldown after close
-s3.tick(t,2000000+61000+1800000+1000); s3.tick(t,2000000+61000+1800000+70000);
+s3.tick(t,2000000+121000+3600000+1000); s3.tick(t,2000000+121000+3600000+130000);
 ok(s3.positions().length===0,'cooldown blocks reentry');
 // optimization missing explicit + large threshold suggestion capped logic
 const opt=A.buildOptimization({symbol:'BTC',factors:[],consensus:null,anomalies:[1,2,3,4,5,6,7],largeUsd:400000,tickers:[]});

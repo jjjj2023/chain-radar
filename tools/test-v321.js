@@ -1,5 +1,5 @@
 'use strict';
-/* 链上雷达 v3.21 起：MEXC 现货 K线周期格式修复（3m 顶替已于 v3.22 取消）。
+/* 链上雷达 v3.21 起：MEXC 现货 K线周期格式修复（3m 顶替已于 v3.23 取消）。
  * MEXC 只认 1m/5m/15m/30m/60m/4h/8h/1d/1W/1M；旧版直接传 interval=1h/3m
  * 返回 400 Invalid interval，默认 1h 下 MEXC 补位源永远失败。
  * 全部离线 mock fetch，不发真实网络请求。 */
@@ -12,9 +12,9 @@ const html = rd('index.html'), manifest = rd('android/AndroidManifest.xml');
 const pkg = JSON.parse(rd('desktop/package.json'));
 
 ok('version 3.22 badge+manifest+exe', () => {
-  assert.ok(html.includes('ver-badge">v3.22'));
-  assert.ok(manifest.includes('versionCode="26"') && manifest.includes('versionName="3.22"'));
-  assert.strictEqual(pkg.version, '3.22.0');
+  assert.ok(html.includes('ver-badge">v3.23'));
+  assert.ok(manifest.includes('versionCode="27"') && manifest.includes('versionName="3.23"'));
+  assert.strictEqual(pkg.version, '3.23.0');
 });
 
 /* mock fetch：记录 URL，返回一根 Binance 格式 K线 */
@@ -31,7 +31,7 @@ const T = DataAPI._test;
 ok('mexcInterval mapping', () => {
   assert.strictEqual(typeof T.mexcInterval, 'function');
   assert.strictEqual(T.mexcInterval('1h'), '60m');
-  assert.strictEqual(T.mexcInterval('3m'), null); /* v3.22: no impersonation */
+  assert.strictEqual(T.mexcInterval('3m'), null); /* v3.23: no impersonation */
   assert.strictEqual(T.mexcInterval('1m'), '1m');
   assert.strictEqual(T.mexcInterval('5m'), '5m');
   assert.strictEqual(T.mexcInterval('15m'), '15m');
@@ -66,7 +66,7 @@ function mexcAttempt(interval) {
     assert.strictEqual(rows.length, 1);
     assert.strictEqual(rows[0].close, 105);
   });
-  await aok('MEXC 3m skips without request (v3.22)', async () => {
+  await aok('MEXC 3m skips without request (v3.23)', async () => {
     fetchCalls = [];
     const rows = await mexcAttempt('3m').fn();
     assert.deepStrictEqual(rows, []);

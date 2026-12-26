@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.23';
+  var VERSION = '3.24';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -775,7 +775,7 @@
   }
 
   /* ── v3.11 试用 + 打赏解锁（纯逻辑）──
-     试用 3 天，之后打赏至少 1 USDT（Tron TRC20）解锁正常使用。
+     试用 3 天，之后打赏 1U以上金额随意（至少1U）（Tron TRC20）解锁正常使用。
      打赏是自愿支持开发、非投资、不承诺收益。解锁为本机标记；
      链上校验查 TronGrid 公开接口该地址在试用开始前 1 小时之后的
      USDT 入账（防旧入账误解锁所有人；换设备需重新打赏/校验）。

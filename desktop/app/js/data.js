@@ -1208,7 +1208,7 @@
     if (ALIASES[base]) add(ALIASES[base].toUpperCase());
     return out;
   }
-  /* v3.22 周期映射铁律：补位源没有等价周期就返回 null 跳过该源，
+  /* v3.23 周期映射铁律：补位源没有等价周期就返回 null 跳过该源，
    * 绝不拿别的周期冒充所选周期（指标/信号/时间轴会按错周期算）。
    * OKX 全周期有等价；Bybit 无 3d（旧版 '3d'->'D' 日线冒充，已删）；
    * Gate/MEXC 无 3m（旧版 '3m'->'5m' 冒充，已删）。HL/Binance 直传
@@ -1267,7 +1267,7 @@
   }
   /* MEXC 现货 K线周期格式与 Binance 不同：1h 必须写 60m、1w 写 1W
    * （v3.21 修复）。3m/2h/12h/3d 不支持（实测返回 400 Invalid interval）；
-   * v3.22 起 3m 也不再映射到 5m 冒充——无等价周期一律返回 null，
+   * v3.23 起 3m 也不再映射到 5m 冒充——无等价周期一律返回 null，
    * 该源直接跳过、由其他源补位，不发注定 400 的请求、不拿错周期算指标。 */
   function mexcInterval(interval) {
     return { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',

@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.22';
+  var VERSION = '3.24';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -262,7 +262,7 @@
     if (!factors.length) missing.push('信号因子（等行情/共识数据返回）');
     if (!consensus) missing.push('聪明钱共识（接口未返回或样本不足，参谋已降级并明示，不编造）');
     if (input.whaleFlow == null) missing.push('大额资金流（暂不可用时用大额成交流替代并标注）');
-    if (input.funding == null && input.fundingPct8h == null && input.fundingAnnualizedPct == null) missing.push('资金费率');
+    if (input.funding == null && input.fundingPct8h == null && input.fundingAnnualizedPct == null) missing.push('资金费率（接口未返回，参谋已降级：不计费率因子、置信度扣分，不编造）');
     if (!paper || !paper.totalTrades) missing.push('模拟盘成交样本（先跑模拟跟单积累）');
     if (!cfg) missing.push('模拟盘参数');
     if (!(input.tickers || []).filter(function (t) { return t && t.change != null; }).length)
@@ -292,7 +292,7 @@
     if (pos.length && !neg.length) consistency.push('因子同向偏多：' + pos.map(function (f) { return f.name; }).join('、'));
     if (neg.length && !pos.length) consistency.push('因子同向偏空：' + neg.map(function (f) { return f.name; }).join('、'));
     if (pos.length && neg.length) conflicts.push('因子冲突：偏多「' + pos.map(function (f) { return f.name + ' +' + f.value; }).join('、') +
-      '」 vs 偏空「' + neg.map(function (f) { return f.name + ' ' + f.value; }).join('、') + '」，方向未确认前降低仓位权重。');
+      '」 vs 偏空「' + neg.map(function (f) { return f.name + ' ' + f.value; }).join('、') + '」，已降权：综合分向中性收缩、置信度扣分，方向未确认前仓位权重减半。');
     if (consensus && consensus.whaleLongPct != null && consensus.smartLongPct != null &&
         Math.abs(consensus.whaleLongPct - consensus.smartLongPct) >= 25)
       conflicts.push('巨鲸与聪明钱方向背离（多头占比差 ' +
@@ -303,7 +303,7 @@
       consistency.push(factors.length ? '因子强度都偏弱，暂无明确一致或冲突。' : '因子数据不足，无法判断一致性。');
 
     var risks = [];
-    if (risk != null && risk >= 65) risks.push('风险评分高（' + risk + '/100）：波动/费率/情绪至少一项极端，先降杠杆和单笔金额。');
+    if (risk != null && risk >= 65) risks.push('风险评分高（' + risk + '/100）：极端情绪区防反转与连环清算，杠杆降到最低（模拟默认已降至2x、单笔$50），先降杠杆和单笔金额。');
     /* input.funding = Hyperliquid 每小时小数费率；扣 11% 年化基准，
        |偏离年化| > 50 个百分点才提示（年化 >61% 或 <-39%） */
     var fundAnnual = fundingAnnualizedPct(input);
@@ -673,7 +673,7 @@
         contribution: Math.round(rScore),
         basis: pos > 0.8 ? '接近日内高点，强势但追高风险大' : pos < 0.2 ? '接近日内低点，弱势' : '区间中部' });
     }
-    var score = clampN(factors.reduce(function (a, f) { return a + f.contribution; }, 0), -100, 100);
+    var score = clampN(factors.reduce(function (a, f) { return a + f.contribution; }, 0) + _publicBias, -100, 100);
     /* 动量最低幅度门槛：|24h涨跌| < 1.5% 不判方向（防大币微涨/微跌被量能、
        区间位置等凑成做多/做空）；评分阈值仍 ±18。 */
     var MIN_MOMENTUM_PCT = 1.5;
@@ -775,7 +775,7 @@
   }
 
   /* ── v3.11 试用 + 打赏解锁（纯逻辑）──
-     试用 3 天，之后打赏至少 1 USDT（Tron TRC20）解锁正常使用。
+     试用 3 天，之后打赏 1U以上金额随意（至少1U）（Tron TRC20）解锁正常使用。
      打赏是自愿支持开发、非投资、不承诺收益。解锁为本机标记；
      链上校验查 TronGrid 公开接口该地址在试用开始前 1 小时之后的
      USDT 入账（防旧入账误解锁所有人；换设备需重新打赏/校验）。
@@ -1046,16 +1046,68 @@
        信号消失即平仓来回摩擦（手续费+滑点每笔约$0.6）+止损3%保证金=1%价格太紧。
        新默认：阈值78、止损6%/止盈12%保证金、最多2仓、入场确认60秒、
        最小持仓30分钟（信号消失类）、同币平仓后冷却30分钟、24h涨跌>18%不追。 */
-    return { enabled: false, threshold: 76, amountUsd: 100, leverage: 3,
+    /* v3.23：Chen 17:43 总结模拟33笔胜率12.1%累计+$6、PHB极端情绪风险67。
+       信号过滤收紧：阈值76→80、单笔$100→$50、杠杆3x→2x、确认60→120秒
+       （做空180秒）、追涨过滤18%→12%、同币每日2→1次。只动模拟/提醒，
+       真实参数不自动改、真实默认关。 */
+    return { enabled: false, threshold: 76, amountUsd: 50, leverage: 2,
       stopLossPct: 6, takeProfitPct: 12, maxPositions: 2, direction: 'both', feeRate: 0.0005,
       dailyLossLimitUsd: 500, stopCooldownMs: 14400000, slippageBps: 5, fundingRate8h: 0.0001,
-      confirmMs: 60000, minHoldMs: 1800000, reentryCooldownMs: 14400000,
-      maxChasePct: 18, exitBand: 20, cfgVer: 316,
+      confirmMs: 120000, minHoldMs: 3600000, reentryCooldownMs: 14400000,
+      maxChasePct: 15, exitBand: 20, cfgVer: 323,
       /* v3.18 实盘日志修复：做空13笔胜率30.8%→做空阈值+4（80）且确认时间翻倍；
          同币9笔反复进出→同币每日最多2次、平仓后冷却4小时、亏损后8小时 */
-      shortThresholdBonus: 4, shortConfirmMs: 120000, maxPerSymbolPerDay: 2,
+      shortThresholdBonus: 4, shortConfirmMs: 180000, maxPerSymbolPerDay: 1,
       lossCooldownMs: 28800000,
       stopLossBasis: 'margin-pct' }; /* 止损/止盈为保证金口径%（价格变动%×杠杆） */
+  }
+
+  /* 结果回馈校准（本地）：按最近成交胜率/方向/强度桶调有效阈值，
+     有界偏移，不改用户设定值；样本不足不调。 */
+  function learnedThresholdOffset(trades) {
+    var tr = (trades || []).slice(-50);
+    if (tr.length < 10) return 0;
+    var wins = tr.filter(function (x) { return x.pnl > 0; }).length;
+    var wr = wins / tr.length * 100;
+    if (wr < 25) return 6;
+    if (wr < 35) return 4;
+    if (wr < 45) return 2;
+    if (wr > 65 && tr.length >= 30) return -2;
+    return 0;
+  }
+  function directionOffset(trades, direction) {
+    var tr = (trades || []).filter(function (x) { return x.direction === direction; }).slice(-30);
+    if (tr.length < 8) return 0;
+    var wr = tr.filter(function (x) { return x.pnl > 0; }).length / tr.length * 100;
+    return wr < 25 ? 4 : wr < 35 ? 2 : 0;
+  }
+  /* 公开信息聚合偏置：公告/快讯方向按可信度加权、时间衰减，封顶±5分，
+     只作弱因子，不单独触发方向。 */
+  var _publicBias = 0;
+  function ingestPublicSignals(items, now) {
+    now = now || Date.now();
+    var sum = 0, wsum = 0;
+    (items || []).forEach(function (it) {
+      if (!it) return;
+      var side = it.side === '利多' || it.side === 'long' || it.direction === '做多' ? 1
+        : it.side === '利空' || it.side === 'short' || it.direction === '做空' ? -1 : 0;
+      if (!side) return;
+      var cred = Math.max(0, Math.min(100, it.credibility == null ? 60 : it.credibility)) / 100;
+      var ageH = Math.max(0, (now - (it.time || it.ts || now)) / 3600000);
+      var w = cred * Math.pow(0.5, ageH / 12);
+      sum += side * w; wsum += w;
+    });
+    _publicBias = wsum ? Math.round(clampN(sum / wsum * 5, -5, 5)) : 0;
+    return _publicBias;
+  }
+  function publicBias() { return _publicBias; }
+
+  /* 市场状态自适应参数：趋势顺势、震荡收紧、极端降杠杆缩仓 */
+  function regimeParams(key) {
+    if (key === 'extreme') return { key: key, thresholdAdd: 6, amountScale: 0.5, leverageCap: 1, confirmScale: 2, label: '极端情绪：阈值+6、单笔减半、杠杆≤1x、确认翻倍' };
+    if (key === 'volatile') return { key: key, thresholdAdd: 3, amountScale: 0.7, leverageCap: 2, confirmScale: 1.5, label: '高波动：阈值+3、单笔七成、杠杆≤2x' };
+    if (key === 'range') return { key: key, thresholdAdd: 2, amountScale: 0.8, leverageCap: 2, confirmScale: 1.5, label: '震荡：阈值+2、高抛低吸小仓' };
+    return { key: 'trend', thresholdAdd: 0, amountScale: 1, leverageCap: 3, confirmScale: 1, label: '趋势：顺势标准参数' };
   }
   function createAutoSim(storage, key) {
     storage = storage || defaultStorage(); key = key || AUTOSIM_KEY;
@@ -1067,7 +1119,15 @@
     if (!st.cooldowns) st.cooldowns = {};
     if (!st.pending) st.pending = {};
     /* v3.14 一次性迁移：旧默认参数（阈值70/止损3/止盈6）升级为新默认，保留开关/金额/方向 */
-    if (rawCfgVer !== 316) {
+    if (rawCfgVer === 316) { /* v3.23 迁移：旧默认才收紧，用户改过的保留 */
+      if (st.config.amountUsd === 100) st.config.amountUsd = 50;
+      if (st.config.leverage === 3) st.config.leverage = 2;
+      if (st.config.confirmMs === 60000) st.config.confirmMs = 120000;
+      if (st.config.shortConfirmMs === 120000) st.config.shortConfirmMs = 180000;
+      if (st.config.maxChasePct === 18) st.config.maxChasePct = 15;
+      if (st.config.maxPerSymbolPerDay === 2) st.config.maxPerSymbolPerDay = 1;
+      st.config.cfgVer = 323;
+    } else if (rawCfgVer !== 323) {
       var keep = { enabled: st.config.enabled, amountUsd: st.config.amountUsd,
         direction: st.config.direction, leverage: st.config.leverage };
       if (rawCfgVer === 313) { /* v3.18 迁移保留用户已调参数，只升级保护项 */
@@ -1094,7 +1154,7 @@
       c.shortConfirmMs = clampN(c.shortConfirmMs == null ? 120000 : c.shortConfirmMs, 0, 3600000);
       c.maxPerSymbolPerDay = Math.max(1, Math.min(20, (c.maxPerSymbolPerDay == null ? 2 : c.maxPerSymbolPerDay) | 0));
       c.lossCooldownMs = clampN(c.lossCooldownMs == null ? 28800000 : c.lossCooldownMs, 0, 86400000);
-      c.cfgVer = 316;
+      c.cfgVer = 323;
       c.stopLossBasis = 'margin-pct';
       return c;
     }
@@ -1129,7 +1189,7 @@
       positions: function () { return st.positions.slice(); },
       trades: function () { return st.trades.slice(); },
       /* tickers: [{symbol,price,change,volume,...}]；返回本轮开平事件 */
-      tick: function (tickers, at) {
+      tick: function (tickers, at, opts) {
         at = at || Date.now();
         var events = [], bySym = {};
         (tickers || []).forEach(function (t) { if (t && t.symbol) bySym[t.symbol] = t; });
@@ -1169,7 +1229,8 @@
         var dailyHalted = st.config.dailyLossLimitUsd > 0 && dayPnl <= -st.config.dailyLossLimitUsd;
         if (dailyHalted) { if (events.length) saveSt(); return events; } /* v3.6 单日熔断停进单 */
         var cands = (tickers || []).map(function (t) { return { t: t, ai: scoreDirection(t) }; })
-          .filter(function (x) { var th = st.config.threshold +
+          .filter(function (x) { var rp = regimeParams(opts && opts.regime); var th = st.config.threshold + rp.thresholdAdd + learnedThresholdOffset(st.trades) +
+              directionOffset(st.trades, x.ai.direction) +
               (x.ai.direction === '做空' ? (st.config.shortThresholdBonus || 0) : 0);
             return x.ai.strength != null && x.ai.strength >= th &&
             (st.config.direction === 'both' || x.ai.direction === st.config.direction); })
@@ -1192,7 +1253,7 @@
           var need = x.ai.direction === '做空'
             ? Math.max(st.config.confirmMs || 0, st.config.shortConfirmMs || 0)
             : (st.config.confirmMs || 0);
-          return at - (st.pending[x.t.symbol + '|' + x.ai.direction] || at) >= need; });
+          return at - (st.pending[x.t.symbol + '|' + x.ai.direction] || at) >= need * regimeParams(opts && opts.regime).confirmScale; });
         for (var i = 0; i < cands.length && st.positions.length < st.config.maxPositions; i++) {
           var c = cands[i];
           if (st.positions.some(function (x) { return x.symbol === c.t.symbol; })) continue;
@@ -1208,7 +1269,7 @@
           if (todayEntries >= (st.config.maxPerSymbolPerDay || 2)) continue; /* 同币每日限次 */
           if (!(c.t.price > 0)) continue;
           var pos = { symbol: c.t.symbol, direction: c.ai.direction, strength: c.ai.strength,
-            entry: c.t.price, amountUsd: st.config.amountUsd, leverage: st.config.leverage, openAt: at };
+            entry: c.t.price, amountUsd: Math.round(st.config.amountUsd * regimeParams(opts && opts.regime).amountScale), leverage: Math.min(st.config.leverage, regimeParams(opts && opts.regime).leverageCap), openAt: at };
           st.positions.push(pos);
           events.push({ type: 'open', position: Object.assign({}, pos) });
         }
@@ -1676,7 +1737,7 @@
   function defaultSignalAlertConfig() {
     return { enabled: true, scope: 'all', threshold: 75, cooldownMin: 60,
       banner: true, sound: true, vibrate: true, systemNotify: true,
-      anomalyOn: true, anomalyMovePct: 3, anomalyRapidPct: 1.5, scopeV319: true };
+      anomalyOn: true, anomalyMovePct: 3, anomalyRapidPct: 1.5, scopeV319: true, scopeV323: true };
   }
   function normMonitor(m) {
     if (!m || !m.symbol) return null;
@@ -1695,7 +1756,7 @@
     st.monitors = st.monitors.map(normMonitor).filter(Boolean);
     /* v3.21 迁移：旧默认 watch 改为全行情 all（Chen 明确要全行情）；迁移后用户
      * 自己改的模式以 scopeV319 标记保留，不再被覆盖。 */
-    if (!st.config.scopeV319) { st.config.scope = 'all'; st.config.scopeV319 = true; }
+    if (!st.config.scopeV323) { st.config.scope = 'all'; st.config.enabled = true; st.config.scopeV319 = true; st.config.scopeV323 = true; } /* v3.23 全网默认：覆盖旧单币/自选，一次迁移 */
     st.config = Object.assign(defaultSignalAlertConfig(), st.config);
     function saveSt() { try { storage.setItem(key, JSON.stringify(st)); } catch (e) {} }
     saveSt();
@@ -1786,7 +1847,7 @@
           var sym = String(t.symbol).toUpperCase();
           if (st.config.scope === 'watch' && !watch[sym]) return;
           if (st.config.scope === 'single' && !single[sym]) return;
-          var chg = num(t.changePct); if (chg == null) chg = num(t.change24hPct);
+          var chg = num(t.changePct); if (chg == null) chg = num(t.change24hPct); if (chg == null) chg = num(t.change); /* v3.23 修：行情列表字段是 change，旧版读错字段导致全行情异动提醒几乎不触发、只剩单币监控价提醒 */
           var reasons = [];
           if (chg != null && Math.abs(chg) >= st.config.anomalyMovePct * 2)
             reasons.push('24h' + (chg >= 0 ? '涨' : '跌') + Math.abs(chg).toFixed(1) + '%');
@@ -2005,7 +2066,7 @@
     AI_PROVIDERS: AI_PROVIDERS, aiProviderById: aiProviderById, aiProviderByUrl: aiProviderByUrl,
     modelsUrl: modelsUrl, parseModelList: parseModelList, modelListError: modelListError,
     fetchModelList: fetchModelList, createAutoSim: createAutoSim,
-    defaultAutoSimConfig: defaultAutoSimConfig, removeWatchSymbol: removeWatchSymbol,
+    defaultAutoSimConfig: defaultAutoSimConfig, learnedThresholdOffset: learnedThresholdOffset, directionOffset: directionOffset, ingestPublicSignals: ingestPublicSignals, publicBias: publicBias, regimeParams: regimeParams, removeWatchSymbol: removeWatchSymbol,
     undoRemoveWatch: undoRemoveWatch, chartSignalMarkers: chartSignalMarkers,
     chartTimingMarkers: chartTimingMarkers, createSignalAlerter: createSignalAlerter,
     periodMs: periodMs, liveTimingSignal: liveTimingSignal,

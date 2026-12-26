@@ -1,5 +1,5 @@
 'use strict';
-/* 链上雷达 v3.22：K线补位源无等价周期不再冒充。
+/* 链上雷达 v3.23：K线补位源无等价周期不再冒充。
  * Bybit 无 3d（旧 '3d'->'D' 日线冒充）、Gate/MEXC 无 3m（旧 '3m'->'5m' 冒充）
  * 一律返回 null 跳过该源；等价映射保持不变。全部离线 mock，不发真实请求。 */
 const fs = require('fs'), path = require('path'), assert = require('assert');
@@ -48,15 +48,15 @@ ok('no wrong-period mapping left in data.js source', () => {
 
 ok('version 3.22 consistent', () => {
   const html = rd('index.html'), app = rd('js/app.js');
-  assert.ok(html.includes('ver-badge">v3.22'));
-  assert.ok(rd('js/analysis.js').includes("VERSION = '3.22'"));
-  assert.ok(app.includes("version: '3.22'"));
-  assert.ok(app.includes('-v3.22.md'), 'export filenames v3.22');
+  assert.ok(html.includes('ver-badge">v3.23'));
+  assert.ok(rd('js/analysis.js').includes("VERSION = '3.23'"));
+  assert.ok(app.includes("version: '3.23'"));
+  assert.ok(app.includes('-v3.23.md'), 'export filenames v3.23');
   const manifest = rd('android/AndroidManifest.xml');
-  assert.ok(manifest.includes('versionCode="26"') && manifest.includes('versionName="3.22"'));
-  assert.ok(rd('android/build.sh').includes('--version-code 26 --version-name 3.22'));
-  assert.strictEqual(JSON.parse(rd('desktop/package.json')).version, '3.22.0');
-  assert.ok(rd('使用说明.md').includes('## v3.22 升级重点'));
+  assert.ok(manifest.includes('versionCode="27"') && manifest.includes('versionName="3.23"'));
+  assert.ok(rd('android/build.sh').includes('--version-code 27 --version-name 3.23'));
+  assert.strictEqual(JSON.parse(rd('desktop/package.json')).version, '3.23.0');
+  assert.ok(rd('使用说明.md').includes('## v3.23 升级重点'));
 });
 
 ok('no user-visible stale v3.14 in index/app (comments excluded)', () => {
@@ -66,7 +66,7 @@ ok('no user-visible stale v3.14 in index/app (comments excluded)', () => {
       !/\/\*[^*]*v3\.14[^*]*\*\//.test(ln));
     assert.deepStrictEqual(bad, [], f + ' stale v3.14: ' + bad.join(' | '));
   }
-  assert.ok(rd('index.html').includes('agent-foot">v3.22'));
+  assert.ok(rd('index.html').includes('agent-foot">v3.23'));
 });
 
 function attempt(name, interval) {

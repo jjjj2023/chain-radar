@@ -4,7 +4,7 @@ let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok -',name);};
 const html=rd('index.html'),app=rd('js/app.js'),data=rd('js/data.js');
 const java=rd('android/src/com/chen/chainradar/MainActivity.java');
 const manifest=rd('android/AndroidManifest.xml');
-ok('version 3.22 badge+manifest',()=>{assert.ok(html.includes('ver-badge">v3.22'));assert.ok(manifest.includes('versionCode="26"')&&manifest.includes('versionName="3.22"'));});
+ok('version 3.22 badge+manifest',()=>{assert.ok(html.includes('ver-badge">v3.23'));assert.ok(manifest.includes('versionCode="27"')&&manifest.includes('versionName="3.23"'));});
 ok('native force enter 3s',()=>{assert.ok(java.includes('postDelayed(forceEnterRunnable, 3000L)'));assert.ok(java.includes('scheduleBootWatchdog()'));});
 ok('native retry button 8s chinese',()=>{assert.ok(java.includes('页面没出来？点此重新加载'));assert.ok(java.includes('postDelayed(bootRetryRunnable, 8000L)'));});
 ok('web boot watchdog retry',()=>{assert.ok(html.includes('crBootRetry')&&html.includes('点此重新加载'));assert.ok(app.includes('window.__crBooted = true'));});
