@@ -13,6 +13,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -35,6 +37,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -70,6 +73,21 @@ public class MainActivity extends Activity {
     private String pendingDeepLinkSymbol;
     private String pendingDeepLinkAddress;
     private boolean pageLoaded = false;
+    private final Handler bootHandler = new Handler(Looper.getMainLooper());
+    private Button bootRetryButton;
+    // v3.20: loading overlay must never spin forever. Force-enter the UI
+    // after 3s even if onPageFinished/progress callbacks never arrive
+    // (slow network, heavy JS init, WebView quirk); data loads in background.
+    private final Runnable forceEnterRunnable = new Runnable() {
+        @Override public void run() { hideLoading(); }
+    };
+    private final Runnable bootRetryRunnable = new Runnable() {
+        @Override public void run() {
+            if (!pageLoaded && bootRetryButton != null) {
+                bootRetryButton.setVisibility(View.VISIBLE);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,6 +140,27 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // v3.20: if the page still has not finished after 8s, offer a
+        // visible Chinese reload button instead of an endless spinner.
+        bootRetryButton = new Button(this);
+        bootRetryButton.setText("页面没出来？点此重新加载");
+        bootRetryButton.setTextSize(16);
+        bootRetryButton.setVisibility(View.GONE);
+        bootRetryButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                bootRetryButton.setVisibility(View.GONE);
+                pageLoaded = false;
+                if (loadingView != null) loadingView.setVisibility(View.VISIBLE);
+                scheduleBootWatchdog();
+                if (webView != null) webView.loadUrl(HOME_URL);
+            }
+        });
+        FrameLayout.LayoutParams retryLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        retryLp.bottomMargin = 96;
+        root.addView(bootRetryButton, retryLp);
+
         setContentView(root);
         setupWebView();
 
@@ -153,6 +192,7 @@ public class MainActivity extends Activity {
                 url += "?symbol=" + Uri.encode(pendingDeepLinkSymbol);
             }
             webView.loadUrl(url);
+            scheduleBootWatchdog();
         } else {
             showErrorPage("应用资源缺失",
                     "未找到内置页面（www/index.html），请重新安装最新版本的应用。");
@@ -202,7 +242,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         String ua = s.getUserAgentString();
         if (ua != null && !ua.contains("ChainRadar")) {
-            s.setUserAgentString(ua + " ChainRadar/3.1 Android");
+            s.setUserAgentString(ua + " ChainRadar/3.20 Android");
         }
 
         CookieManager.getInstance().setAcceptCookie(true);
@@ -276,6 +316,8 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 hideLoading();
                 pageLoaded = true;
+                bootHandler.removeCallbacks(bootRetryRunnable);
+                if (bootRetryButton != null) bootRetryButton.setVisibility(View.GONE);
                 deliverDeepLink();
             }
 
@@ -955,6 +997,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void scheduleBootWatchdog() {
+        bootHandler.removeCallbacks(forceEnterRunnable);
+        bootHandler.removeCallbacks(bootRetryRunnable);
+        bootHandler.postDelayed(forceEnterRunnable, 3000L);
+        bootHandler.postDelayed(bootRetryRunnable, 8000L);
+    }
+
     private void hideLoading() {
         if (loadingView != null) {
             loadingView.setVisibility(View.GONE);
@@ -1024,6 +1073,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        bootHandler.removeCallbacks(forceEnterRunnable);
+        bootHandler.removeCallbacks(bootRetryRunnable);
         if (webView != null) {
             ViewGroup parent = (ViewGroup) webView.getParent();
             if (parent != null) {

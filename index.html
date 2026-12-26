@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.19 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.20 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="dns-prefetch" href="https://api.hyperliquid.xyz">
@@ -54,7 +54,7 @@
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.19</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.20</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -336,7 +336,7 @@
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.19</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.20</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -512,7 +512,7 @@
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.19 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.20 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -541,7 +541,7 @@
 <aside id="agentDrawer" aria-label="Amani 智能体">
   <div class="drawer-head">
     <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.19</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.20</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
     <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
   <div class="agent-status num">
@@ -586,6 +586,12 @@
 <div id="signalBanner" hidden role="alert"></div>
 <div id="toast" role="status"></div>
 
+<script>/* v3.20 启动看门狗：模块加载/初始化卡住时8秒给出中文重试，不一直打转 */
+window.__crBootAt=Date.now();window.__crBooted=false;
+setTimeout(function(){if(window.__crBooted)return;var d=document.createElement('div');
+d.id='crBootRetry';d.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:99999;background:#7f1d1d;color:#fff;padding:14px;border-radius:12px;font-size:15px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5)';
+d.innerHTML='启动较慢：网络或数据加载卡住了，界面已先打开可稍等。<br><button style="margin-top:10px;padding:10px 22px;border:0;border-radius:9px;background:#fbbf24;color:#111;font-weight:700;font-size:15px" onclick="location.reload()">点此重新加载</button>';
+document.body.appendChild(d);},8000);</script>
 <script src="js/analysis.js"></script>
 <script src="js/ws.js"></script>
 <script src="js/data.js"></script>

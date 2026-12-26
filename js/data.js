@@ -50,7 +50,7 @@
   /* 千倍币（Hyperliquid k 前缀 / Binance 1000 前缀）已知名单，符号判定用 */
   var MEME_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1 };
 
-  var DEFAULT_TIMEOUT = 12000;
+  var DEFAULT_TIMEOUT = 8000; /* v3.20 请求超时兜底，慢网不拖启动 */
   var BINANCE_TIMEOUT = 5000;
   var TICKERS_CACHE_MS = 15000;
 

@@ -6,7 +6,7 @@ const mem=()=>{const m={};return{getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=Stri
 const strong={symbol:'PEPE',price:0.01,change24hPct:12,volume24hUsd:5e8,relVolume:3,funding:-0.0005};
 const strong2={symbol:'DOGE',price:0.2,change24hPct:-11,volume24hUsd:4e8,relVolume:3,funding:0.0005};
 const weak={symbol:'BTC',price:97000,change24hPct:0.2,volume24hUsd:5e9};
-ok('version 3.19 badge',()=>{assert.strictEqual(A.version,'3.19');assert.ok(html.includes('ver-badge">v3.19'));});
+ok('version 3.20 badge',()=>{assert.strictEqual(A.version,'3.20');assert.ok(html.includes('ver-badge">v3.20'));});
 ok('default scope all-market',()=>assert.strictEqual(A.defaultSignalAlertConfig().scope,'all'));
 ok('old watch config migrates to all',()=>{
   const st=mem();st.setItem('chainradar.signalAlert.v1',JSON.stringify({config:{enabled:true,scope:'watch',threshold:75},last:{},history:[]}));

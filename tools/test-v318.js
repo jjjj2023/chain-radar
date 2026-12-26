@@ -3,7 +3,7 @@ const smart=fs.readFileSync(__dirname+'/../js/smart.js','utf8');
 const app=fs.readFileSync(__dirname+'/../js/app.js','utf8');
 const css=fs.readFileSync(__dirname+'/../css/style.css','utf8');
 const html=fs.readFileSync(__dirname+'/../index.html','utf8');
-ok('version badge 3.19',()=>assert.ok(html.includes('ver-badge">v3.19')));
+ok('version badge 3.20',()=>assert.ok(html.includes('ver-badge">v3.20')));
 ok('fills concurrency2+retry+queue',()=>{
   assert.ok(smart.includes('mapLimit(uniq, 2'));assert.ok(smart.includes('fetchFillsRetry'));
   assert.ok(smart.includes('限流暂停改为排队等待'));assert.ok(!smart.includes('Math.min(600000'));
