@@ -242,7 +242,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         String ua = s.getUserAgentString();
         if (ua != null && !ua.contains("ChainRadar")) {
-            s.setUserAgentString(ua + " ChainRadar/3.21 Android");
+            s.setUserAgentString(ua + " ChainRadar/3.23 Android");
         }
 
         CookieManager.getInstance().setAcceptCookie(true);
