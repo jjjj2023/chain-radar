@@ -8,7 +8,7 @@ let c=A.createAutoSim(mem(),'k1').config();
 ok(c.threshold===76,'threshold 80'); ok(c.amountUsd===50,'amount $50'); ok(c.leverage===2,'leverage 2x');
 ok(c.confirmMs===120000&&c.shortConfirmMs===240000,'confirm 120/240s');
 ok(c.maxChasePct===15,'maxChase 15%'); ok(c.maxPerSymbolPerDay===1,'per symbol/day 1');
-let old={config:{enabled:true,threshold:76,amountUsd:100,leverage:3,confirmMs:60000,shortConfirmMs:120000,maxChasePct:18,maxPerSymbolPerDay:2,cfgVer:316},positions:[],trades:[],equity:10000,peak:10000,curve:[]};
+let old={config:{enabled:true,legacySignalOrder:true,threshold:76,amountUsd:100,leverage:3,confirmMs:60000,shortConfirmMs:120000,maxChasePct:18,maxPerSymbolPerDay:2,cfgVer:316},positions:[],trades:[],equity:10000,peak:10000,curve:[]};
 let c2=A.createAutoSim(mem({k2:JSON.stringify(old)}),'k2').config();
 ok(c2.threshold===76&&c2.amountUsd===50&&c2.leverage===2&&c2.enabled,'migration tightens old defaults, keeps enabled');
 let cust=JSON.parse(JSON.stringify(old)); cust.config.threshold=70; cust.config.amountUsd=200;
@@ -26,7 +26,7 @@ ok(adv.degraded.join('').includes('资金费率暂不可用'),'advisor funding d
 ok(adv.confidence.reasons.join('').includes('降权'),'advisor confidence downgrade');
 let adv2=V.advisor({symbol:'BTC',price:180,periods:{'1h':candles}});
 ok(adv2.degraded.length===2,'both missing degraded');
-ok(V.version==='3.26','version 3.26');
+ok(V.version==='3.27','version 3.27');
 console.log('v323 tests',n,'passed');
 // result-feedback calibration
 let bad=Array.from({length:33},(_,i)=>({pnl:i<4?30:-2,direction:i%2?'做空':'做多'}));
@@ -43,7 +43,7 @@ ok(A.regimeParams('trend').thresholdAdd===0,'trend standard');
 let adv3=V.advisor({symbol:'PHB',price:180,periods:{'1h':candles},consensusScore:-60,regime:'extreme'});
 ok(adv3.arbitration.includes('冲突仲裁')&&adv3.strategy.includes('极端'),'advisor arbitration+strategy');
 console.log('v323 adaptive tests',n,'passed');
-let al=A.createSignalAlerter(mem({a1:JSON.stringify({config:{enabled:true,scope:'single',scopeV319:true},last:{},history:[],monitors:[]})}),'a1');
+let al=A.createSignalAlerter(mem({a1:JSON.stringify({config:{enabled:true,legacySignalOrder:true,scope:'single',scopeV319:true},last:{},history:[],monitors:[]})}),'a1');
 ok(al.config().scope==='all','scope forced all-market v323');
 let anoms=al.checkAnomalies([{symbol:'XYZ',price:10,change:9},{symbol:'ABC',price:5,change:-8}],[],Date.now());
 ok(anoms.length===2,'all-market anomaly uses change field, 2 alerts');

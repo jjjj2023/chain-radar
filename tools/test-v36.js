@@ -16,8 +16,8 @@ const mem = () => { const m = {}; return { getItem: k => (k in m ? m[k] : null),
 
 (async () => {
 /* ── 版本 ── */
-ok('version 3.6 analysis/data/smart', A.version === '3.26');
-ok('version shown app/html', app.includes('ChainRadar v3.26') && html.includes('ChainRadar v3.26'));
+ok('version 3.6 analysis/data/smart', A.version === '3.27');
+ok('version shown app/html', app.includes('ChainRadar v3.27') && html.includes('ChainRadar v3.27'));
 
 /* ── P0-1 跟单接线（app 静态） ── */
 ok('app feeds signals to CopyTrade', /feedCopySignals\(state\.markers\)/.test(app) && app.includes('onSignal'));
@@ -153,12 +153,12 @@ ok('strong momentum long', strong.direction === '做多' && strong.strength > 50
 
 /* ── P1-14 自动模拟钳制/冷却/封顶 ── */
 const sim = A.createAutoSim(mem());
-sim.setConfig({ enabled: true, leverage: 999, amountUsd: 9999999, stopLossPct: 999, threshold: 60 });
+sim.setConfig({ enabled: true, legacySignalOrder: true, leverage: 999, amountUsd: 9999999, stopLossPct: 999, threshold: 60 });
 ok('autosim clamp lev/amount/stop', sim.config().leverage === 20 && sim.config().amountUsd === 100000 &&
   sim.config().stopLossPct === 50);
 ok('autosim stop basis margin-pct', sim.config().stopLossBasis === 'margin-pct');
 const sim2 = A.createAutoSim(mem());
-sim2.setConfig({ enabled: true, threshold: 60, amountUsd: 100, leverage: 3, stopLossPct: 3,
+sim2.setConfig({ enabled: true, legacySignalOrder: true, threshold: 60, amountUsd: 100, leverage: 3, stopLossPct: 3,
   takeProfitPct: 50, maxPositions: 1, confirmMs: 0, minHoldMs: 0 });
 sim2.tick([{ symbol: 'SOL', price: 100, change: 8, volume: 2e9, high: 100, low: 92 }], 1000000);
 sim2.tick([{ symbol: 'SOL', price: 98.5, change: 5, volume: 2e9, high: 100, low: 92 }], 1001000);

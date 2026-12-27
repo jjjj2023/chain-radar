@@ -133,7 +133,7 @@ ok(A.chartTimingMarkers(candles.slice(0, 10)).length === 0, '数据不足不标'
 /* ── 信号提醒器：阈值/自选过滤/冷却/持久化 ── */
 const store = mem();
 const alerter = A.createSignalAlerter(store);
-alerter.setConfig({ enabled: true, scope: 'watch', threshold: 70, cooldownMin: 60 });
+alerter.setConfig({ enabled: true, legacySignalOrder: true, scope: 'watch', threshold: 70, cooldownMin: 60 });
 const tickers = [
   { symbol: 'BTC', price: 100, change: 8, volume: 5e9, high: 100, low: 92 },
   { symbol: 'ETH', price: 50, change: -8, volume: 3e9, high: 54, low: 49 },

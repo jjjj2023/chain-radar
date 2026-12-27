@@ -7,16 +7,16 @@ const d=A.defaultAutoSimConfig();
 ok(d.threshold===76&&d.stopLossPct===8&&d.takeProfitPct===16&&d.maxPositions===2,'new defaults');
 ok(d.confirmMs===120000&&d.minHoldMs===3600000&&d.maxChasePct===15,'filters default');
 // migration old config
-const old=mem({'chainradar.autosim.v1':JSON.stringify({config:{enabled:true,threshold:70,stopLossPct:3,takeProfitPct:6,amountUsd:200,direction:'做多'},positions:[],trades:[],equity:10000,peak:10000,curve:[]})});
+const old=mem({'chainradar.autosim.v1':JSON.stringify({config:{enabled:true,legacySignalOrder:true,threshold:70,stopLossPct:3,takeProfitPct:6,amountUsd:200,direction:'做多'},positions:[],trades:[],equity:10000,peak:10000,curve:[]})});
 const s1=A.createAutoSim(old);
 ok(s1.config().threshold===76&&s1.config().amountUsd===200&&s1.config().enabled===true&&s1.config().direction==='做多','migration keeps user fields');
 // chase filter: +30% no entry even after confirm
-const s2=A.createAutoSim(mem()); s2.setConfig({enabled:true});
+const s2=A.createAutoSim(mem()); s2.setConfig({enabled:true,legacySignalOrder:true});
 const hot=[{symbol:'HOT',price:100,change:30,volume:1e9,high:101,low:70}];
 s2.tick(hot,1000000); s2.tick(hot,1000000+120000);
 ok(s2.positions().length===0,'chase filter blocks +30%');
 // confirm: strong but not extreme, first tick no entry, after 60s entry
-const s3=A.createAutoSim(mem()); s3.setConfig({enabled:true});
+const s3=A.createAutoSim(mem()); s3.setConfig({enabled:true,legacySignalOrder:true});
 const t=[{symbol:'BTC',price:100,change:15,volume:1e9,high:104,low:85}];
 s3.tick(t,2000000); ok(s3.positions().length===0,'confirm pending');
 s3.tick(t,2000000+121000); ok(s3.positions().length===1,'confirmed entry');

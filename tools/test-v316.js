@@ -2,13 +2,13 @@ const fs=require('fs'),assert=require('assert');
 const F=require('../js/feedback.js');
 const A=require('../js/analysis.js');
 let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok',name);};
-ok('version',()=>assert.strictEqual(F.version,'3.26'));
+ok('version',()=>assert.strictEqual(F.version,'3.27'));
 ok('package from summary',()=>{
   const s=A.createBugStore({getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
   s.record({kind:'js-error',message:'Cannot read x api_key=SECRET123456 0x'+'a'.repeat(40),stack:'at foo (app.js:1)'});
-  const pkg=F.buildPackage(s.summarize(),{version:'3.26',device:'安卓 · 412x915',symbol:'BTC',period:'1h'});
-  assert.ok(pkg.title.includes('[反馈] v3.26'));
-  assert.ok(pkg.text.includes('版本：v3.26')&&pkg.text.includes('错误摘要'));
+  const pkg=F.buildPackage(s.summarize(),{version:'3.27',device:'安卓 · 412x915',symbol:'BTC',period:'1h'});
+  assert.ok(pkg.title.includes('[反馈] v3.27'));
+  assert.ok(pkg.text.includes('版本：v3.27')&&pkg.text.includes('错误摘要'));
   assert.ok(!pkg.text.includes('SECRET123456'),'sanitized key');
   assert.ok(!pkg.text.includes('0x'+'a'.repeat(40)),'sanitized address');
   assert.strictEqual(pkg.groupCount,1);
@@ -31,19 +31,19 @@ ok('app three channels + crash prompt',()=>{
   assert.ok(app.includes('出错一键反馈修复')&&app.includes('复制发飞机群')&&app.includes('分享反馈'));
   assert.ok(app.includes('installCrashPrompt(showCrashFeedback)')&&app.includes('刚才出错了，已自动记录'));
   assert.ok(app.includes('不能后台自动发给 Amani'));
-  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.26'));
+  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.27'));
 });
 ok('site feedback button',()=>{
   const site=fs.readFileSync(process.env.HOME+'/workspace/chain-radar-github/docs/index.html','utf8');
   assert.ok(site.includes('反馈问题')&&site.includes('github.com/jjjj2023/chain-radar/issues/new'));
-  assert.ok(site.includes('v3.26'));
+  assert.ok(site.includes('v3.27'));
 });
 console.log('v316 tests passed:',n);
-// ── v3.26 自动模拟修复（Chen 实盘日志：22笔胜率40.9% PF0.63）──
+// ── v3.27 自动模拟修复（Chen 实盘日志：22笔胜率40.9% PF0.63）──
 function mem(){const m={};return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;},removeItem:k=>{delete m[k];}};}
 ok('ESPORTS止损封顶',()=>{
   const sim=A.createAutoSim(mem(),'t1');
-  sim.setConfig({enabled:true,threshold:50,confirmMs:0,shortConfirmMs:0,maxChasePct:1000,stopLossPct:6,takeProfitPct:12,breakevenAtPct:0,tierSizing:false});
+  sim.setConfig({enabled:true,legacySignalOrder:true,threshold:50,confirmMs:0,shortConfirmMs:0,maxChasePct:1000,stopLossPct:6,takeProfitPct:12,breakevenAtPct:0,tierSizing:false});
   const t0=Date.now();
   sim.tick([{symbol:'ESPORTS',price:100,change:10,volume:5e8,high:101,low:90}],t0);
   assert.strictEqual(sim.positions().length,1);
@@ -56,7 +56,7 @@ ok('ESPORTS止损封顶',()=>{
 });
 ok('同币每日限次+冷却',()=>{
   const sim=A.createAutoSim(mem(),'t2');
-  sim.setConfig({enabled:true,threshold:50,confirmMs:0,shortConfirmMs:0,maxChasePct:1000,
+  sim.setConfig({enabled:true,legacySignalOrder:true,threshold:50,confirmMs:0,shortConfirmMs:0,maxChasePct:1000,
     reentryCooldownMs:0,stopCooldownMs:0,lossCooldownMs:0,maxPerSymbolPerDay:2});
   const day=new Date(); day.setHours(10,0,0,0); const t0=day.getTime();
   const up={symbol:'SKYAI1',price:100,change:10,volume:5e8,high:101,low:90};
@@ -65,7 +65,7 @@ ok('同币每日限次+冷却',()=>{
 });
 ok('做空阈值+4',()=>{
   const sim=A.createAutoSim(mem(),'t3');
-  sim.setConfig({enabled:true,threshold:76,confirmMs:0,shortConfirmMs:0,maxChasePct:1000});
+  sim.setConfig({enabled:true,legacySignalOrder:true,threshold:76,confirmMs:0,shortConfirmMs:0,maxChasePct:1000});
   const t0=Date.now();
   // change -8% 强度校准后约72：低于做空门槛80不进
   const down={symbol:'AAA',price:100,change:-8,volume:5e8,high:110,low:99};

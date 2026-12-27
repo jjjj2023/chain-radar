@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.26';
+  var VERSION = '3.27';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -619,11 +619,16 @@
     if (strong && !(volRatio > 1.8 && reclaim)) return { score: 0, counter: true, suppress: true };
     return { score: score - (long ? 22 : -22), counter: true, suppress: false };
   }
+  /* v3.27：旧追涨评分降为影子对照（shadow）——只作对照标注/记录，
+     不再决定自动模拟下单（见 createAutoSim 的 legacySignalOrder，默认关）。
+     新决策唯一出口是 decision-core.js 的 decide()，默认弃权。 */
+  var SHADOW_LABEL = '影子对照（旧追涨评分，不决定下单）';
   function scoreDirection(t) {
     t = t || {};
     var change = t.change != null ? t.change : t.change24hPct;
     if (t.price == null || change == null || !isFinite(change))
       return { direction: '数据不足', strength: null, score: null, factors: [],
+        shadow: true, shadowLabel: SHADOW_LABEL,
         note: '缺少最新价或 24h 涨跌数据，暂不判断方向。' };
     var factors = [];
     var mom = clampN(change * 4, -48, 48);
@@ -680,6 +685,7 @@
     var momentumOk = Math.abs(change) >= MIN_MOMENTUM_PCT;
     var direction = !momentumOk ? '中性' : score >= 18 ? '做多' : score <= -18 ? '做空' : '中性';
     return { direction: direction, score: Math.round(score),
+      shadow: true, shadowLabel: SHADOW_LABEL,
       /* 强度归一化：score 各分量均为 %/相对量口径且封顶，strength=50+|score|/2
          （59~100），跨币可比；绝对成交额不进强度排序（仅封顶流动性分）。 */
       strength: direction === '中性' ? null : calibrateStrength(score, factors.filter(function(f){return Math.sign(f.contribution)===Math.sign(score)&&f.contribution!==0;}).length, false),
@@ -1060,7 +1066,11 @@
        同币连亏2笔黑名单冷却48h、30分钟内快速止损同币冷却24h、
        同方向连亏3笔暂停该方向12h、流动性/24h振幅/资金费率拥挤硬过滤、
        浮盈达5%保证金后保本止损、信号强度跌破阈值-10早退（exitBand20→10）、持仓48h时间止损。真实默认关、默认模拟、不承诺收益。 */
-    return { enabled: false, threshold: 76, amountUsd: 50, leverage: 2,
+    /* v3.27：legacySignalOrder 默认关——旧追涨评分只做影子对照记录，
+       不再触发自动模拟开仓；已有持仓的止损/止盈/信号消失平仓照常。
+       仅当用户显式开启（本字段或首页三屏开关 __CR_LEGACY_ORDER__）
+       才恢复旧评分模拟下单（仍纯模拟，真实默认关不变）。 */
+    return { enabled: false, legacySignalOrder: false, threshold: 76, amountUsd: 50, leverage: 2,
       stopLossPct: 8, takeProfitPct: 16, maxPositions: 2, direction: 'both', feeRate: 0.0005,
       dailyLossLimitUsd: 500, stopCooldownMs: 14400000, slippageBps: 5, fundingRate8h: 0.0001,
       confirmMs: 120000, minHoldMs: 3600000, reentryCooldownMs: 14400000,
@@ -1154,6 +1164,7 @@
     st.config = Object.assign(defaultAutoSimConfig(), st.config);
     if (!st.cooldowns) st.cooldowns = {};
     if (!st.pending) st.pending = {};
+    if (!Array.isArray(st.shadowLog)) st.shadowLog = []; /* v3.27 影子对照记录 */
     /* v3.14 一次性迁移：旧默认参数（阈值70/止损3/止盈6）升级为新默认，保留开关/金额/方向 */
     if (rawCfgVer === 323) { /* v3.26 迁移：只升级仍等于旧默认的值，用户改过的保留 */
       if (st.config.shortThresholdBonus === 4) st.config.shortThresholdBonus = 6;
@@ -1209,6 +1220,7 @@
       c.breakevenAtPct = clampN(c.breakevenAtPct == null ? 5 : c.breakevenAtPct, 0, 500);
       c.maxHoldMs = clampN(c.maxHoldMs == null ? 172800000 : c.maxHoldMs, 0, 2592000000);
       c.tierSizing = c.tierSizing !== false;
+      c.legacySignalOrder = c.legacySignalOrder === true; /* v3.27 默认关，只认显式 true */
       c.cfgVer = 326;
       c.stopLossBasis = 'margin-pct';
       return c;
@@ -1384,6 +1396,30 @@
             ? Math.max(st.config.confirmMs || 0, st.config.shortConfirmMs || 0)
             : (st.config.confirmMs || 0);
           return at - (st.pending[x.t.symbol + '|' + x.ai.direction] || at) >= need * regimeParams(opts && opts.regime).confirmScale; });
+        /* v3.27 影子对照拦截：旧信号下单开关默认关时，确认后的候选只记
+           shadowLog（同币同向 30 分钟节流、上限 200 条）供与新决策对照，
+           不开仓；平仓/止损逻辑在上方已照常执行，模拟日志保留。 */
+        var legacyOn = st.config.legacySignalOrder === true ||
+          (typeof global !== 'undefined' && global.__CR_LEGACY_ORDER__ === true);
+        if (!legacyOn) {
+          cands.forEach(function (x) {
+            if (!(x.t.price > 0)) return;
+            var last = null;
+            for (var j = st.shadowLog.length - 1; j >= 0; j--) {
+              if (st.shadowLog[j].symbol === x.t.symbol &&
+                  st.shadowLog[j].direction === x.ai.direction) { last = st.shadowLog[j]; break; }
+            }
+            if (last && at - last.at < 1800000) return;
+            var rec = { at: at, symbol: x.t.symbol, direction: x.ai.direction,
+              strength: x.ai.strength, price: x.t.price,
+              note: '影子对照（旧追涨评分，未下单）' };
+            st.shadowLog.push(rec);
+            if (st.shadowLog.length > 200) st.shadowLog = st.shadowLog.slice(-200);
+            events.push({ type: 'shadow', shadow: rec });
+          });
+          if (events.length) saveSt();
+          return events;
+        }
         for (var i = 0; i < cands.length && st.positions.length < st.config.maxPositions; i++) {
           var c = cands[i];
           if (st.positions.some(function (x) { return x.symbol === c.t.symbol; })) continue;
@@ -1469,9 +1505,11 @@
           maxDrawdownPct: Math.round(maxDD * 100) / 100, equity: st.equity, curve: st.curve.slice(),
           bySymbol: group(function (x) { return x.symbol; }),
           byDirection: group(function (x) { return x.direction; }),
+          shadowCount: (st.shadowLog || []).length,
+          legacySignalOrder: st.config.legacySignalOrder === true,
           byStrength: group(function (x) { return x.strength >= 85 ? '85+' : x.strength >= 75 ? '75-84' : x.strength >= 65 ? '65-74' : '<65'; }) };
       },
-      clear: function () { st.positions = []; st.trades = []; st.equity = 10000; st.peak = 10000; st.curve = []; st.cooldowns = {}; st.pending = {}; saveSt(); },
+      clear: function () { st.positions = []; st.trades = []; st.equity = 10000; st.peak = 10000; st.curve = []; st.cooldowns = {}; st.pending = {}; st.shadowLog = []; saveSt(); },
       markdown: function (meta) {
         meta = meta || {}; var s = this.stats(), c = st.config;
         function grp(title, g) { var ks = Object.keys(g);
@@ -1489,7 +1527,9 @@
           (c.symbolLossStreakLimit || 0) + '笔黑名单48h、同方向连亏' + (c.dirLossStreakLimit || 0) +
           '笔暂停12h、强度分层仓位(<80半仓/80-84七成半/85+全仓)、流动性/振幅/费率拥挤过滤、' +
           '保本止损、48h时间止损、止损按止损价封顶结算（模拟口径，真实跳空可能超止损）。' +
-          '亏损全部计入成绩单，不美化；不承诺收益。\n\n' +
+          '亏损全部计入成绩单，不美化；不承诺收益。\n' +
+          '- v3.27 影子对照：旧追涨评分下单开关' + (c.legacySignalOrder ? '已开启（旧评分模拟下单）' : '默认关（只记录对照、不下单）') +
+          '，影子记录 ' + (st.shadowLog || []).length + ' 条；新决策默认弃权、仅模拟。\n\n' +
           '## 胜率总结\n- 总笔数：' + s.total + '\n- 胜率：' + s.winRate + '%（' + s.wins + ' 胜）' +
           '\n- 总盈亏：$' + s.totalPnl + '\n- 盈亏比：' + (s.profitFactor == null ? '无亏损单' : s.profitFactor) +
           '\n- 最大回撤：' + s.maxDrawdownPct + '%\n- 模拟权益：$' + s.equity + '\n\n' +
