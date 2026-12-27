@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('assert');
 const F=require('../js/feedback.js');
 const A=require('../js/analysis.js');
 let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok',name);};
-ok('version',()=>assert.strictEqual(F.version,'3.27'));
+ok('version',()=>assert.strictEqual(F.version,'3.28'));
 ok('package from summary',()=>{
   const s=A.createBugStore({getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
   s.record({kind:'js-error',message:'Cannot read x api_key=SECRET123456 0x'+'a'.repeat(40),stack:'at foo (app.js:1)'});
@@ -31,12 +31,12 @@ ok('app three channels + crash prompt',()=>{
   assert.ok(app.includes('出错一键反馈修复')&&app.includes('复制发飞机群')&&app.includes('分享反馈'));
   assert.ok(app.includes('installCrashPrompt(showCrashFeedback)')&&app.includes('刚才出错了，已自动记录'));
   assert.ok(app.includes('不能后台自动发给 Amani'));
-  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.27'));
+  assert.ok(html.includes('js/feedback.js')&&html.includes('ver-badge">v3.28'));
 });
 ok('site feedback button',()=>{
   const site=fs.readFileSync(process.env.HOME+'/workspace/chain-radar-github/docs/index.html','utf8');
   assert.ok(site.includes('反馈问题')&&site.includes('github.com/jjjj2023/chain-radar/issues/new'));
-  assert.ok(site.includes('v3.27'));
+  assert.ok(site.includes('v3.28'));
 });
 console.log('v316 tests passed:',n);
 // ── v3.27 自动模拟修复（Chen 实盘日志：22笔胜率40.9% PF0.63）──

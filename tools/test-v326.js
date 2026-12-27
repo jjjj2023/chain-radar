@@ -6,7 +6,7 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('ok -',m);};
 function mem(init){const m=Object.assign({},init||{});return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;}};}
 const day=new Date();day.setHours(10,0,0,0);const T0=day.getTime();
 const up={symbol:'AAA',price:100,change:10,volume:5e8,high:101,low:90};
-ok(A.version==='3.27','version 3.27');
+ok(A.version==='3.28','version 3.27');
 let c=A.createAutoSim(mem(),'d').config();
 ok(c.enabled===false&&c.shortThresholdBonus===6&&c.shortConfirmMs===240000,'short +6/240s, sim off default');
 ok(c.stopLossPct===8&&c.takeProfitPct===16&&c.exitBand===10&&c.breakevenAtPct===5,'SL8/TP16/exit10/be5');
@@ -80,5 +80,5 @@ const md=sim6.markdown({device:'test'});
 ok(md.includes('v3.27')&&md.includes('亏损全部计入')&&md.includes('不承诺收益'),'markdown v3.27 honest');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const app=fs.readFileSync(path.join(__dirname,'..','js','app.js'),'utf8');
-ok(html.includes('v3.27')&&app.includes('同币连亏2笔黑名单48h'),'ui version+protection text');
+ok(html.includes('v3.28')&&app.includes('同币连亏2笔黑名单48h'),'ui version+protection text');
 console.log('v326 tests',n,'passed');

@@ -5,7 +5,7 @@ const M = require('../js/v324.js');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log('ok -', m); };
 const NOW = 1798300000000;
 
-ok(M.version === '3.27', 'version 3.27');
+ok(M.version === '3.28', 'version 3.27');
 
 /* 1 可信度条 */
 const good = M.credibilityBar({ source: 'Binance', updatedAt: NOW - 5000, sampleSize: 200, latencyMs: 120, now: NOW });
@@ -150,6 +150,6 @@ ok(M.homeSections({ tickers: [], watchlist: [] }).meta.label.includes('暂无'),
 const fs = require('fs'), vm = require('vm');
 const sandbox = { window: {}, console };
 vm.runInNewContext(fs.readFileSync(require('path').join(__dirname, '..', 'js', 'v324.js'), 'utf8'), sandbox);
-ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.27', 'browser global CRV324 mounted');
+ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.28', 'browser global CRV324 mounted');
 
 console.log('v324 tests passed:', n);

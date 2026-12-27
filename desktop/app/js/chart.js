@@ -554,6 +554,8 @@
       var label = m.label != null ? String(m.label) : '';
       var probe = (dir + ' ' + label).toLowerCase();
       var kind = (m.kind === 'open' || m.kind === 'close' || m.kind === 'ai-signal') ? m.kind
+        : /^open_/.test(String(m.kind || '')) ? 'open'
+        : /^close_/.test(String(m.kind || '')) ? 'close'
         : /close|平/.test(probe) ? 'close'
         : /open|开/.test(probe) ? 'open' : '';
       var side;
@@ -571,6 +573,7 @@
         coin: m.coin != null ? String(m.coin) : '',
         score: normalizeScore(m),
         watched: !!m.watched, direction: m.direction || '', strength: num(m.strength),
+        rawKind: m.kind || '', dirZh: m.dirZh || '', actionZh: m.actionZh || '',
         label: label, dir: dir,
         detail: m.detail != null ? String(m.detail) : ''
       });
@@ -650,6 +653,81 @@
       }
       return true;
     });
+  }
+
+  /* v3.28 聪明钱开多/开空图上标签：时间+方向+金额+短地址。
+     只标开仓（平仓仍是空心三角），与 v328.js labelText 同口径。 */
+  function smartOpenDir(m) {
+    if (!m || m.kind === 'ai-signal') return '';
+    var rawKind = String(m.rawKind || m.kind || '').toLowerCase();
+    if (rawKind === 'open_long') return '开多';
+    if (rawKind === 'open_short') return '开空';
+    if (/close|flip/.test(rawKind)) return '';
+    if (m.dirZh === '开多' || /open\s*long/i.test(String(m.dir || ''))) return '开多';
+    if (m.dirZh === '开空' || /open\s*short/i.test(String(m.dir || ''))) return '开空';
+    if (m.kind === 'open' && m.address) return m.side === 'sell' ? '开空' : '开多';
+    return '';
+  }
+  function smartLabelText(m) {
+    var dir = smartOpenDir(m);
+    if (!dir) return '';
+    var d = new Date(m.t), hh = isNaN(d) ? '--:--'
+      : (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' +
+        (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+    var usd = m.sizeUsd, amt = usd == null ? '金额未知'
+      : Math.abs(usd) >= 1e9 ? '$' + (Math.abs(usd) / 1e9).toFixed(2) + 'B'
+      : Math.abs(usd) >= 1e6 ? '$' + (Math.abs(usd) / 1e6).toFixed(2) + 'M'
+      : Math.abs(usd) >= 1e3 ? '$' + (Math.abs(usd) / 1e3).toFixed(1) + 'K'
+      : '$' + Math.abs(usd).toFixed(0);
+    var a = String(m.address || '');
+    var short = a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '未知地址');
+    return hh + ' ' + dir + ' ' + amt + ' ' + short;
+  }
+  /* 标签避让布局（纯函数，measure 由调用方注入便于单测）：
+     优先关注地址、金额大、新近；逐个试候选位（同侧/翻侧/错层/横移），
+     与已放标签（含 AI 标签）重叠就换位，全冲突则不画标签只留三角，
+     保证标签互不遮挡、数量有界。返回 [{x,y,marker,text,rect}] */
+  function layoutSmartLabels(items, opts) {
+    opts = opts || {};
+    var measure = opts.measure || function (t) { return t.length * 6.2; };
+    var maxLabels = opts.maxLabels == null ? 10 : opts.maxLabels;
+    var placed = (opts.placed || []).slice();
+    var cands = (items || []).filter(function (it) { return smartOpenDir(it.marker); });
+    cands.sort(function (a, b) {
+      return ((b.marker.watched ? 1 : 0) - (a.marker.watched ? 1 : 0)) ||
+        ((b.marker.sizeUsd || 0) - (a.marker.sizeUsd || 0)) ||
+        (b.marker.t - a.marker.t);
+    });
+    var out = [];
+    for (var i = 0; i < cands.length && out.length < maxLabels; i++) {
+      var it = cands[i], m = it.marker, text = smartLabelText(m);
+      var w = Math.ceil(measure(text)) + 12, h = 17;
+      var below = m.side !== 'sell'; /* 开多三角在价下，标签再往下；开空反之 */
+      var tries = [];
+      [0, 1, 2].forEach(function (lane) {
+        tries.push({ dy: (below ? 1 : -1) * (10 + lane * 20), dx: 0 });
+        tries.push({ dy: (below ? -1 : 1) * (10 + lane * 20), dx: 0 });
+        tries.push({ dy: (below ? 1 : -1) * (10 + lane * 20), dx: w / 2 + 14 });
+        tries.push({ dy: (below ? 1 : -1) * (10 + lane * 20), dx: -w / 2 - 14 });
+      });
+      for (var j = 0; j < tries.length; j++) {
+        var cx = it.x + tries[j].dx;
+        var lx = clamp(cx - w / 2, opts.plotLeft + 2, opts.plotLeft + opts.plotW - w - 2);
+        var ly = tries[j].dy > 0 ? it.y + tries[j].dy : it.y + tries[j].dy - h;
+        ly = clamp(ly, opts.paneY + 2, opts.paneY + opts.paneH - h - 2);
+        var rect = { x: lx, y: ly, w: w, h: h };
+        var hit = placed.some(function (r) {
+          return rect.x < r.x + r.w + 4 && rect.x + rect.w + 4 > r.x &&
+                 rect.y < r.y + r.h + 3 && rect.y + rect.h + 3 > r.y;
+        });
+        if (!hit) {
+          placed.push(rect);
+          out.push({ x: it.x, y: it.y, marker: m, text: text, rect: rect });
+          break;
+        }
+      }
+    }
+    return out;
   }
 
   // 把已投影到屏幕坐标的标记按网格聚合。
@@ -1772,6 +1850,16 @@
         drawSingleMarker(it.x, it.y, it.marker, labelRects[it.marker.t + '|' + it.marker.label] || null); });
       items = otherItems;
       if (!items.length) return;
+      /* v3.28 聪明钱开多/开空文字标签：避让 AI 标签与彼此，窄屏少标，
+         其余开仓仍有三角可点。标签最后画，保证在最上层可读可点。 */
+      ctx.font = '600 10.5px ' + FONT.slice(FONT.indexOf(' ') + 1);
+      var smartLabels = layoutSmartLabels(items, {
+        plotLeft: L.left, plotW: L.plotW, paneY: pane.y, paneH: pane.h,
+        maxLabels: L.plotW < 520 ? 6 : 10,
+        placed: Object.keys(labelRects).map(function (k) { return labelRects[k]; }),
+        measure: function (t) { return ctx.measureText(t).width; }
+      });
+      ctx.font = FONT;
       var cell = aggregationCell(items.length, L.step);
       if (cell > 0) {
         var clusters = aggregateMarkers(items, cell, cell);
@@ -1811,6 +1899,30 @@
       } else {
         items.forEach(function (it) { drawSingleMarker(it.x, it.y, it.marker); });
       }
+      smartLabels.forEach(function (lb) { drawSmartLabel(lb); });
+    }
+    function drawSmartLabel(lb) {
+      var m = lb.marker, r = lb.rect;
+      var color = m.side === 'sell' ? SELL : BUY;
+      /* 引线：标签错位时连回三角点位，看清是哪一笔 */
+      ctx.strokeStyle = color; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(lb.x, lb.y);
+      ctx.lineTo(clamp(lb.x, r.x + 6, r.x + r.w - 6), lb.y < r.y ? r.y : r.y + r.h);
+      ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(10,14,22,0.88)';
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 4); ctx.fill(); }
+      else ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = color; ctx.lineWidth = 1;
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 4); ctx.stroke(); }
+      else ctx.strokeRect(r.x, r.y, r.w, r.h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 10.5px ' + FONT.slice(FONT.indexOf(' ') + 1);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(lb.text, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      ctx.font = FONT;
+      markerHits.push({ x: r.x + r.w / 2, y: r.y + r.h / 2, r: 15,
+        rect: r, marker: m, cluster: null });
     }
 
     function drawSingleMarker(x, y, m, labelRect) {
@@ -2116,6 +2228,11 @@
     }
 
     function markerAt(x, y) {
+      for (var ri = markerHits.length - 1; ri >= 0; ri--) {
+        var rh = markerHits[ri];
+        if (rh.rect && x >= rh.rect.x && x <= rh.rect.x + rh.rect.w &&
+            y >= rh.rect.y && y <= rh.rect.y + rh.rect.h) return rh;
+      }
       var best = null, bestD2 = Infinity;
       for (var i = 0; i < markerHits.length; i++) {
         var hit = markerHits[i];
@@ -2143,7 +2260,7 @@
           ' / 卖 ' + (hit.cluster.length - buy) + ')', true);
         line('放大查看单个标记, 点击查看代表标记', false, null, '0.7', '11px');
       }
-      var title = m.label || ((m.side === 'sell' ? '卖出' : '买入') +
+      var title = smartLabelText(m) || m.label || ((m.side === 'sell' ? '卖出' : '买入') +
         (m.kind === 'open' ? ' · 开仓' : m.kind === 'close' ? ' · 平仓' : ''));
       line(title, true, m.side === 'sell' ? SELL : BUY);
       if (m.dir && m.label.indexOf(m.dir) < 0 && m.detail.indexOf(m.dir) < 0) line(m.dir, true);
@@ -3000,6 +3117,8 @@
       normalizeCandles: normalizeCandles, normalizeMarkers: normalizeMarkers,
       normalizeLevels: normalizeLevels, filterMarkers: filterMarkers,
       aggregateMarkers: aggregateMarkers, aggregationCell: aggregationCell,
+      smartOpenDir: smartOpenDir, smartLabelText: smartLabelText,
+      layoutSmartLabels: layoutSmartLabels,
       niceStep: niceStep
     }
   };
