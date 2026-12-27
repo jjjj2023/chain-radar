@@ -1097,3 +1097,20 @@ table th{cursor:pointer;user-select:none}
 @media(max-width:768px){.home-grid{grid-template-columns:1fr}#homeView{padding:10px 10px 76px}
  body[data-mtab="home"] #mainGrid{display:block!important}body[data-mtab="home"] #homeView{display:block!important}
  body[data-mtab="home"] #leftPanel,body[data-mtab="home"] #centerPanel,body[data-mtab="home"] #rightPanel,body[data-mtab="home"] #bottomPanel{display:none!important}}
+
+/* v3.25 Amani 独立版块 */
+body[data-view="amani"] #mainGrid{grid-template-columns:minmax(0,1fr)}
+body[data-view="amani"] .splitter{display:none}
+#amaniView{grid-column:1/-1;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+#amaniView[hidden]{display:none!important}
+#agentDrawer.amani-panel{position:static;transform:none;width:100%;max-width:860px;margin:0 auto;flex:1;min-height:0;display:flex;flex-direction:column;border-left:0;box-shadow:none;background:var(--panel)}
+#agentDrawer.amani-panel .agent-chat{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px}
+#agentDrawer.amani-panel .agent-input{flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#agentFab{display:none!important}
+@media (max-width:768px){
+  body[data-mtab="amani"] #mainGrid{display:contents!important}
+  body[data-mtab="amani"] #amaniView{display:flex!important;grid-row:3;min-height:0;flex:1}
+  body[data-mtab="amani"] #bottomPanel{display:none!important}
+  #mobileNav button{flex:1;min-width:0;padding:4px 1px}
+  #mobileNav button span{font-size:11px}
+}

@@ -4,7 +4,7 @@ const A=require('../js/analysis.js');
 let n=0; function ok(c,m){assert(c,m);n++;}
 function mem(seed){const m=Object.assign({},seed||{});return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;},_m:m};}
 const d=A.defaultAutoSimConfig();
-ok(d.threshold===76&&d.stopLossPct===6&&d.takeProfitPct===12&&d.maxPositions===2,'new defaults');
+ok(d.threshold===76&&d.stopLossPct===8&&d.takeProfitPct===16&&d.maxPositions===2,'new defaults');
 ok(d.confirmMs===120000&&d.minHoldMs===3600000&&d.maxChasePct===15,'filters default');
 // migration old config
 const old=mem({'chainradar.autosim.v1':JSON.stringify({config:{enabled:true,threshold:70,stopLossPct:3,takeProfitPct:6,amountUsd:200,direction:'做多'},positions:[],trades:[],equity:10000,peak:10000,curve:[]})});

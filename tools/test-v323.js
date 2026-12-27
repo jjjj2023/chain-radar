@@ -6,7 +6,7 @@ let n=0; const ok=(c,m)=>{assert(c,m);n++;console.log('ok -',m)};
 function mem(init){let s=init||{};return{getItem:k=>s[k]||null,setItem:(k,v)=>{s[k]=v}}}
 let c=A.createAutoSim(mem(),'k1').config();
 ok(c.threshold===76,'threshold 80'); ok(c.amountUsd===50,'amount $50'); ok(c.leverage===2,'leverage 2x');
-ok(c.confirmMs===120000&&c.shortConfirmMs===180000,'confirm 120/180s');
+ok(c.confirmMs===120000&&c.shortConfirmMs===240000,'confirm 120/240s');
 ok(c.maxChasePct===15,'maxChase 15%'); ok(c.maxPerSymbolPerDay===1,'per symbol/day 1');
 let old={config:{enabled:true,threshold:76,amountUsd:100,leverage:3,confirmMs:60000,shortConfirmMs:120000,maxChasePct:18,maxPerSymbolPerDay:2,cfgVer:316},positions:[],trades:[],equity:10000,peak:10000,curve:[]};
 let c2=A.createAutoSim(mem({k2:JSON.stringify(old)}),'k2').config();
@@ -26,7 +26,7 @@ ok(adv.degraded.join('').includes('资金费率暂不可用'),'advisor funding d
 ok(adv.confidence.reasons.join('').includes('降权'),'advisor confidence downgrade');
 let adv2=V.advisor({symbol:'BTC',price:180,periods:{'1h':candles}});
 ok(adv2.degraded.length===2,'both missing degraded');
-ok(V.version==='3.25','version 3.25');
+ok(V.version==='3.26','version 3.26');
 console.log('v323 tests',n,'passed');
 // result-feedback calibration
 let bad=Array.from({length:33},(_,i)=>({pnl:i<4?30:-2,direction:i%2?'做空':'做多'}));
