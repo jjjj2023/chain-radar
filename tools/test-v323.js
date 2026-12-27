@@ -26,7 +26,7 @@ ok(adv.degraded.join('').includes('资金费率暂不可用'),'advisor funding d
 ok(adv.confidence.reasons.join('').includes('降权'),'advisor confidence downgrade');
 let adv2=V.advisor({symbol:'BTC',price:180,periods:{'1h':candles}});
 ok(adv2.degraded.length===2,'both missing degraded');
-ok(V.version==='3.23','version 3.23');
+ok(V.version==='3.25','version 3.25');
 console.log('v323 tests',n,'passed');
 // result-feedback calibration
 let bad=Array.from({length:33},(_,i)=>({pnl:i<4?30:-2,direction:i%2?'做空':'做多'}));

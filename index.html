@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.24 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.25 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="dns-prefetch" href="https://api.hyperliquid.xyz">
@@ -54,7 +54,7 @@
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.24</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.25</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -62,6 +62,7 @@
       <button data-view="terminal"><svg class="ic"><use href="#i-chart"/></svg>交易终端</button>
       <button data-view="smart"><svg class="ic"><use href="#i-whale"/></svg>聪明钱</button>
       <button data-view="news"><svg class="ic"><use href="#i-bolt"/></svg>快讯</button>
+      <button data-view="amani"><svg class="ic"><use href="#i-radar"/></svg>Amani</button>
     </nav>
 
     <div class="top-search">
@@ -340,7 +341,7 @@
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.24</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.25</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -400,6 +401,52 @@
       </div>
       <div class="scroll news-scroll" id="newsList"></div>
     </section>
+    <!-- Amani 独立版块 v3.25：问答在本版块内，不用浮标弹窗 -->
+    <section id="amaniView" class="panel" hidden aria-label="Amani 版块"><div id="agentDrawer" class="amani-panel">
+      <div class="drawer-head">
+        <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
+        <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.25</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+        <button class="icon-btn" id="btnAgentClose" title="返回K线"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="agent-status num">
+        <span><i class="sb-dot" id="agentDot"></i> 常驻分析中</span>
+        <span>最新分析 <b id="agentUpdated">--</b></span>
+        <label>间隔 <select id="agentInterval"><option value="15">15秒</option><option value="30">30秒</option><option value="60">60秒</option><option value="120">120秒</option></select></label>
+        <label class="bar-label"><input type="checkbox" id="wakeToggle"> 保持常亮</label>
+      </div>
+      <div class="agent-quick" id="agentQuick">
+        <button data-cmd="解读当前K线图和币种">解读当前K线</button>
+        <button data-cmd="生成盘面简报">盘面简报</button>
+        <button data-cmd="解释当前信号">解释信号</button>
+        <button data-cmd="复盘跟单">复盘跟单</button>
+        <button data-cmd="聪明钱现在偏多还是偏空">聪明钱方向</button>
+        <button data-cmd="最近有什么异常">异常检测</button>
+        <button data-cmd="生成Bug总结">Bug总结</button>
+        <button data-cmd="生成加密货币优化总结">优化总结</button>
+      </div>
+      <div class="scroll agent-chat" id="agentChat"></div>
+      <details class="agent-config">
+        <summary>外部 AI 接口配置（可选，只存本机）</summary>
+        <div class="kv" style="margin-top:9px">
+          <span>服务商</span><select id="aiProvider" aria-label="选择模型服务商"></select>
+          <span>API 地址</span><input id="aiUrl" type="text" placeholder="选服务商自动填，也可手动改" autocomplete="off">
+          <span>模型名</span><span class="ai-model-row"><input id="aiModel" type="text" placeholder="如 deepseek-chat" autocomplete="off">
+            <button class="btn ghost sm" id="btnAiModels" type="button">获取模型列表</button></span>
+          <select id="aiModelList" hidden style="grid-column:2" aria-label="选择模型"></select>
+          <span>密钥</span><input id="aiKey" type="password" placeholder="只保存在本机，保存后不回显明文" autocomplete="off">
+        </div>
+        <p class="muted small" id="aiCfgMsg" style="margin-top:7px">选服务商自动填地址和默认模型；填密钥后点「获取模型列表」直接选模型。密钥只存本机。</p>
+        <div class="btn-row"><button class="btn sm" id="btnAiSave">保存到本机</button>
+        <button class="btn ghost sm" id="btnAiClear">清除配置</button></div>
+        <p class="muted small" style="margin-top:8px">未配置时使用内置规则智能引擎（基于公开数据的规则/统计，不冒充云端大模型）；配置后提问会发往你填写的地址，密钥只存本机 localStorage、绝不上传到我们的服务器。</p>
+      </details>
+      <form class="agent-input" id="agentForm">
+        <input id="agentInput" type="text" enterkeyhint="send" placeholder="问当前图：如「这个币能不能做多」「刚才的标注什么意思」" autocomplete="off">
+        <button class="btn" type="submit">发送</button>
+      </form>
+      <p class="agent-foot">v3.25 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+    </div></section>
+    
   </main>
 
   <!-- ══════════ 底部面板 ══════════ -->
@@ -458,6 +505,7 @@
     <button data-mtab="market"><svg class="ic"><use href="#i-list"/></svg><span>行情</span></button>
     <button data-mtab="chart"><svg class="ic"><use href="#i-chart"/></svg><span>K线</span></button>
     <button data-mtab="smart"><svg class="ic"><use href="#i-whale"/></svg><span>聪明钱</span></button>
+        <button data-mtab="amani"><svg class="ic"><use href="#i-radar"/></svg><span>Amani</span></button>
         <button data-mtab="mine"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
   </nav>
 
@@ -498,7 +546,7 @@
     <label class="set-row"><span>行情刷新间隔（秒）</span><input id="setRefresh" type="number" min="3" max="120" step="1"></label>
     <label class="set-row"><span>大额成交默认门槛（USD）</span><input id="setLarge" type="number" min="0" step="1000"></label>
     <label class="set-row"><span>保持常亮 / 前台运行（常驻分析）</span><input type="checkbox" id="setWake"></label>
-    <label class="set-row"><span>Amani 浮标（可拖动；长按收起/隐藏）</span>
+    <label class="set-row"><span>Amani 独立版块（底部/顶部页签进入）</span>
       <span class="seg" id="fabSeg"><button data-fab="show">显示</button><button data-fab="mini">小圆点</button><button data-fab="hide">隐藏</button></span></label>
     <label class="set-row"><span>Amani 浮标位置</span><button class="btn ghost sm" id="btnFabReset">恢复默认位置</button></label>
     <label class="set-row"><span>Amani 常驻分析间隔（秒）</span><input id="setAgentInterval" type="number" min="10" max="300" step="5"></label>
@@ -516,7 +564,7 @@
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.24 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.25 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -539,53 +587,7 @@
   </div>
   <p class="muted small" style="padding:0 16px 14px">布局、自选、周期、指标、标记筛选与面板状态自动保存在本机，刷新后恢复。</p>
 </div></div>
-<button id="agentFab" aria-label="打开 Amani 智能体"><svg class="ic"><use href="#i-radar"/></svg><span>Amani</span><span class="dot-badge" id="agentFabBadge" hidden>0</span></button>
 
-<!-- Amani 智能体抽屉 -->
-<aside id="agentDrawer" aria-label="Amani 智能体">
-  <div class="drawer-head">
-    <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-    <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.24</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
-    <button class="icon-btn" id="btnAgentClose"><svg class="ic"><use href="#i-x"/></svg></button>
-  </div>
-  <div class="agent-status num">
-    <span><i class="sb-dot" id="agentDot"></i> 常驻分析中</span>
-    <span>最新分析 <b id="agentUpdated">--</b></span>
-    <label>间隔 <select id="agentInterval"><option value="15">15秒</option><option value="30">30秒</option><option value="60">60秒</option><option value="120">120秒</option></select></label>
-    <label class="bar-label"><input type="checkbox" id="wakeToggle"> 保持常亮</label>
-  </div>
-  <div class="agent-quick" id="agentQuick">
-    <button data-cmd="解读当前K线图和币种">解读当前K线</button>
-    <button data-cmd="生成盘面简报">盘面简报</button>
-    <button data-cmd="解释当前信号">解释信号</button>
-    <button data-cmd="复盘跟单">复盘跟单</button>
-    <button data-cmd="聪明钱现在偏多还是偏空">聪明钱方向</button>
-    <button data-cmd="最近有什么异常">异常检测</button>
-    <button data-cmd="生成Bug总结">Bug总结</button>
-    <button data-cmd="生成加密货币优化总结">优化总结</button>
-  </div>
-  <div class="scroll agent-chat" id="agentChat"></div>
-  <details class="agent-config">
-    <summary>外部 AI 接口配置（可选，只存本机）</summary>
-    <div class="kv" style="margin-top:9px">
-      <span>服务商</span><select id="aiProvider" aria-label="选择模型服务商"></select>
-      <span>API 地址</span><input id="aiUrl" type="text" placeholder="选服务商自动填，也可手动改" autocomplete="off">
-      <span>模型名</span><span class="ai-model-row"><input id="aiModel" type="text" placeholder="如 deepseek-chat" autocomplete="off">
-        <button class="btn ghost sm" id="btnAiModels" type="button">获取模型列表</button></span>
-      <select id="aiModelList" hidden style="grid-column:2" aria-label="选择模型"></select>
-      <span>密钥</span><input id="aiKey" type="password" placeholder="只保存在本机，保存后不回显明文" autocomplete="off">
-    </div>
-    <p class="muted small" id="aiCfgMsg" style="margin-top:7px">选服务商自动填地址和默认模型；填密钥后点「获取模型列表」直接选模型。密钥只存本机。</p>
-    <div class="btn-row"><button class="btn sm" id="btnAiSave">保存到本机</button>
-    <button class="btn ghost sm" id="btnAiClear">清除配置</button></div>
-    <p class="muted small" style="margin-top:8px">未配置时使用内置规则智能引擎（基于公开数据的规则/统计，不冒充云端大模型）；配置后提问会发往你填写的地址，密钥只存本机 localStorage、绝不上传到我们的服务器。</p>
-  </details>
-  <form class="agent-input" id="agentForm">
-    <input id="agentInput" type="text" enterkeyhint="send" placeholder="问当前图：如「这个币能不能做多」「刚才的标注什么意思」" autocomplete="off">
-    <button class="btn" type="submit">发送</button>
-  </form>
-  <p class="agent-foot">v3.24 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
-</aside>
 
 <div id="signalBanner" hidden role="alert"></div>
 <div id="toast" role="status"></div>

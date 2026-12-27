@@ -105,11 +105,12 @@
      胜率只算已平仓胜/负；失效单列不进胜率分母；无亏损样本时盈亏比=null 不写无穷大。 */
   function tradeState(t) {
     var s = String((t && (t.status || t.outcome || t.state)) || '').toLowerCase();
-    if (/invalid|失效|作废/.test(s)) return 'invalidated';
+    var pnl0 = firstNum(t, ['pnl', 'pnlPct', 'returnPct', 'profit']);
+    if (/invalid|失效|作废/.test(s)) return pnl0 === null ? 'invalidated' : pnl0 > 0 ? 'win' : pnl0 < 0 ? 'loss' : 'breakeven';
     if (/expir|超时|过期/.test(s)) return 'expired';
     if (/open|pending|holding|持仓|未平|进行/.test(s)) return 'open';
     if (/win|profit|盈利|胜/.test(s)) return 'win';
-    if (/loss|lose|亏损|负/.test(s)) return 'loss';
+    if (/(^|[^a-z])loss([^a-z]|$)|(^|[^a-z])lose([^a-z]|$)|亏损/.test(s)) return 'loss';
     var pnl = firstNum(t, ['pnl', 'pnlPct', 'returnPct', 'profit']);
     if (pnl === null) return 'unknown';
     return pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'breakeven';
@@ -381,7 +382,8 @@
     var raw = knownW ? checks.reduce(function (a, c) { return a + (c.score || 0) * c.weight; }, 0) / knownW : null;
     var score = coverage < 40 ? null : Math.round(raw);
     var grade = score === null ? '未知' : score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 55 ? 'C' : score >= 40 ? 'D' : 'F';
-    if (score !== null && coverage < 70 && (grade === 'A' || grade === 'B')) grade = 'C'; // 数据不全不给高等级
+    if (score !== null && coverage < 70 && (grade === 'A' || grade === 'B')) grade = 'C';
+    if (honey === true && score !== null) { score = Math.min(score, 20); grade = 'F'; }
     var redFlags = checks.filter(function (c) { return c.status === 'fail'; })
       .map(function (c) { return c.label + '：' + c.detail; });
     var unknowns = checks.filter(function (c) { return c.status === 'unknown'; }).map(function (c) { return c.label; });
@@ -431,8 +433,8 @@
     }).filter(function (r) { return r.count > 0; })
       .sort(function (a, b) { return b.count - a.count; });
     var max = rows.length ? rows[0].count : 0;
-    rows.forEach(function (r) { r.heat = max ? Math.round(r.count / max * 100) : null; });
     var sampleEnough = list.length >= 10;
+    rows.forEach(function (r) { r.heat = sampleEnough && max ? Math.round(r.count / max * 100) : null; });
     return { rows: rows, sampleSize: list.length, sampleEnough: sampleEnough, windowMs: windowMs,
       label: !list.length ? '暂无公开快讯样本，叙事热度未知'
         : '基于公开快讯样本 ' + list.length + ' 条' + (sampleEnough ? '' : '（样本偏少，仅供参考）') +
@@ -475,6 +477,8 @@
         if (idx < 0) return null;
         var a = String(action || '').toLowerCase();
         if (['long', 'short', 'skip', 'close'].indexOf(a) < 0) return null;
+        var dup = decisions.filter(function (d) { return d.index === idx; })[0];
+        if (dup) { dup.action = a; dup.note = note || dup.note; return dup; }
         var rec = { index: idx, time: bars[idx].time, price: bars[idx].close, action: a, note: note || '' };
         decisions.push(rec); return rec;
       },
@@ -511,7 +515,10 @@
     arr(o.tickers || o.rows).forEach(function (r) {
       var n = normalizeMarketRow(r);
       if (!n.symbol || seen[n.symbol]) return; seen[n.symbol] = 1;
-      n.aiScore = firstNum(r, ['aiScore', 'score', 'strength']);
+      n.aiScore = firstNum(r, ['strength', 'aiScore']);
+      var signed = firstNum(r, ['score']);
+      if (n.aiScore === null && signed !== null) n.aiScore = Math.abs(signed);
+      if (n.aiScore !== null && n.aiScore < 0) n.aiScore = Math.abs(n.aiScore);
       n.direction = dirOf(r);
       n.riskScore = firstNum(r, ['riskScore', 'risk']);
       n.volumeRatio = firstNum(r, ['volumeRatio', 'volRatio']);
@@ -534,7 +541,7 @@
       if (r.volumeRatio !== null) reasons.push('量比 ' + r2(r.volumeRatio));
       if (r.fundingLabel && r.fundingRatePct !== null && Math.abs(r.fundingRatePct) >= 0.03) reasons.push(r.fundingLabel);
       return { symbol: r.symbol, price: r.price, change24h: r.change24h,
-        score: r.aiScore, anomalyScore: anomaly(r),
+        score: r.aiScore, strength: r.aiScore, directionZh: r.direction === 'long' ? '做多' : r.direction === 'short' ? '做空' : '中性', anomalyScore: anomaly(r),
         rankBasis: r.aiScore !== null ? 'aiScore' : 'anomaly', direction: r.direction, reasons: reasons };
     }).sort(function (a, b) {
       var ka = a.score !== null ? a.score : (a.anomalyScore || 0) * 0.8;
@@ -577,7 +584,7 @@
         label: rows.length ? '基于 ' + rows.length + ' 个合约行情' : '暂无行情数据' } };
   }
 
-  var api = { version: '3.24', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
+  var api = { version: '3.25', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
     marketTable: marketTable, normalizeMarketRow: normalizeMarketRow,
     smartMoneyEvidence: smartMoneyEvidence, tokenSafety: tokenSafety,
     narrativeHeat: narrativeHeat, NARRATIVES: NARRATIVES,

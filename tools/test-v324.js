@@ -5,7 +5,7 @@ const M = require('../js/v324.js');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log('ok -', m); };
 const NOW = 1798300000000;
 
-ok(M.version === '3.24', 'version 3.24');
+ok(M.version === '3.25', 'version 3.25');
 
 /* 1 可信度条 */
 const good = M.credibilityBar({ source: 'Binance', updatedAt: NOW - 5000, sampleSize: 200, latencyMs: 120, now: NOW });
@@ -95,7 +95,7 @@ const news = [
   { title: '某交易所上线新合约', source: '交易所公告', time: NOW - 3600000 }
 ];
 const heat = M.narrativeHeat(news, { now: NOW });
-ok(heat.rows[0].name === 'AI' && heat.rows[0].count === 2 && heat.rows[0].heat === 100, 'narrative count + heat');
+ok(heat.rows[0].name === 'AI' && heat.rows[0].count === 2 && heat.rows[0].heat === null, 'narrative count + heat');
 ok(heat.sampleSize === 5 && heat.label.includes('样本 5 条') && heat.sampleEnough === false, 'sample size labeled');
 const aiRow = heat.rows.find(r => r.name === 'AI');
 ok(aiRow.recentCount === 1 && aiRow.prevCount === 1 && aiRow.momentumPct === 0, 'momentum recent vs prev window');
@@ -150,6 +150,6 @@ ok(M.homeSections({ tickers: [], watchlist: [] }).meta.label.includes('暂无'),
 const fs = require('fs'), vm = require('vm');
 const sandbox = { window: {}, console };
 vm.runInNewContext(fs.readFileSync(require('path').join(__dirname, '..', 'js', 'v324.js'), 'utf8'), sandbox);
-ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.24', 'browser global CRV324 mounted');
+ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.25', 'browser global CRV324 mounted');
 
 console.log('v324 tests passed:', n);
