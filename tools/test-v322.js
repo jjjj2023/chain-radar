@@ -48,14 +48,14 @@ ok('no wrong-period mapping left in data.js source', () => {
 
 ok('version 3.27 consistent', () => {
   const html = rd('index.html'), app = rd('js/app.js');
-  assert.ok(html.includes('ver-badge">v3.28'));
-  assert.ok(rd('js/analysis.js').includes("VERSION = '3.28'"));
-  assert.ok(app.includes("version: '3.28'"));
-  assert.ok(app.includes('-v3.28.md'), 'export filenames v3.27');
+  assert.ok(html.includes('ver-badge">v3.29'));
+  assert.ok(rd('js/analysis.js').includes("VERSION = '3.29'"));
+  assert.ok(app.includes("version: '3.29'"));
+  assert.ok(app.includes('-v3.29.md'), 'export filenames v3.27');
   const manifest = rd('android/AndroidManifest.xml');
-  assert.ok(manifest.includes('versionCode=\"32\"') && manifest.includes('versionName="3.28"'));
-  assert.ok(rd('android/build.sh').includes('--version-code 32 --version-name 3.28'));
-  assert.strictEqual(JSON.parse(rd('desktop/package.json')).version, '3.28.0');
+  assert.ok(manifest.includes('versionCode=\"33\"') && manifest.includes('versionName="3.29"'));
+  assert.ok(rd('android/build.sh').includes('--version-code 33 --version-name 3.29'));
+  assert.strictEqual(JSON.parse(rd('desktop/package.json')).version, '3.29.0');
   assert.ok(rd('使用说明.md').includes('## v3.27 升级重点'));
 });
 
@@ -66,7 +66,7 @@ ok('no user-visible stale v3.14 in index/app (comments excluded)', () => {
       !/\/\*[^*]*v3\.14[^*]*\*\//.test(ln));
     assert.deepStrictEqual(bad, [], f + ' stale v3.14: ' + bad.join(' | '));
   }
-  assert.ok(rd('index.html').includes('agent-foot">v3.28'));
+  assert.ok(rd('index.html').includes('agent-foot">v3.29'));
 });
 
 function attempt(name, interval) {

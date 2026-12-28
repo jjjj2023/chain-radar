@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.28';
+  var VERSION = '3.29';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -1076,11 +1076,11 @@
       confirmMs: 120000, minHoldMs: 3600000, reentryCooldownMs: 14400000,
       maxChasePct: 15, exitBand: 10, cfgVer: 326,
       shortThresholdBonus: 6, shortConfirmMs: 240000, maxPerSymbolPerDay: 1,
-      lossCooldownMs: 28800000,
+      lossCooldownMs: 0, /* v3.29 亏损冷却退役 */
       /* v3.26 结构性熔断/过滤（0=关对应项） */
-      symbolLossStreakLimit: 2, symbolBlacklistMs: 172800000,
-      fastStopMs: 1800000, fastStopCooldownMs: 86400000,
-      dirLossStreakLimit: 3, dirPauseMs: 43200000,
+      symbolLossStreakLimit: 0, symbolBlacklistMs: 0, /* v3.29 拉黑退役：禁止靠拉黑美化胜率 */
+      fastStopMs: 1800000, fastStopCooldownMs: 0, /* v3.29 快速止损冷却退役 */
+      dirLossStreakLimit: 0, dirPauseMs: 0, /* v3.29 连亏暂停退役 */
       minVolumeUsd: 2000000, maxRangePct: 25, maxFundingCrowdPct8h: 0.1,
       breakevenAtPct: 5, maxHoldMs: 172800000, tierSizing: true,
       stopLossBasis: 'margin-pct' }; /* 止损/止盈为保证金口径%（价格变动%×杠杆） */
@@ -1207,13 +1207,13 @@
       c.shortThresholdBonus = clampN(c.shortThresholdBonus == null ? 4 : c.shortThresholdBonus, 0, 20);
       c.shortConfirmMs = clampN(c.shortConfirmMs == null ? 120000 : c.shortConfirmMs, 0, 3600000);
       c.maxPerSymbolPerDay = Math.max(1, Math.min(20, (c.maxPerSymbolPerDay == null ? 2 : c.maxPerSymbolPerDay) | 0));
-      c.lossCooldownMs = clampN(c.lossCooldownMs == null ? 28800000 : c.lossCooldownMs, 0, 86400000);
-      c.symbolLossStreakLimit = Math.max(0, Math.min(10, (c.symbolLossStreakLimit == null ? 2 : c.symbolLossStreakLimit) | 0));
-      c.symbolBlacklistMs = clampN(c.symbolBlacklistMs == null ? 172800000 : c.symbolBlacklistMs, 0, 604800000);
+      c.lossCooldownMs = 0; /* v3.29 亏损冷却退役，旧配置强制清零 */
+      c.symbolLossStreakLimit = 0; /* v3.29 拉黑退役，旧配置强制清零 */
+      c.symbolBlacklistMs = 0;
       c.fastStopMs = clampN(c.fastStopMs == null ? 1800000 : c.fastStopMs, 0, 86400000);
-      c.fastStopCooldownMs = clampN(c.fastStopCooldownMs == null ? 86400000 : c.fastStopCooldownMs, 0, 604800000);
-      c.dirLossStreakLimit = Math.max(0, Math.min(10, (c.dirLossStreakLimit == null ? 3 : c.dirLossStreakLimit) | 0));
-      c.dirPauseMs = clampN(c.dirPauseMs == null ? 43200000 : c.dirPauseMs, 0, 604800000);
+      c.fastStopCooldownMs = 0;
+      c.dirLossStreakLimit = 0; /* v3.29 连亏暂停退役 */
+      c.dirPauseMs = 0;
       c.minVolumeUsd = clampN(c.minVolumeUsd == null ? 2000000 : c.minVolumeUsd, 0, 1e12);
       c.maxRangePct = clampN(c.maxRangePct == null ? 25 : c.maxRangePct, 0, 1000);
       c.maxFundingCrowdPct8h = clampN(c.maxFundingCrowdPct8h == null ? 0.1 : c.maxFundingCrowdPct8h, 0, 10);
@@ -1523,9 +1523,8 @@
           '\n- 模拟杠杆：' + c.leverage + 'x\n- 止损/止盈：' + c.stopLossPct + '% / ' + c.takeProfitPct +
           '%\n- 最多持仓：' + c.maxPositions + '\n- 方向：' + c.direction +
           '\n- 保护（v3.26）：做空阈值+' + (c.shortThresholdBonus || 0) + '、同币每日最多' +
-          (c.maxPerSymbolPerDay || 2) + '次、平仓冷却4h/亏损后8h、快速止损冷却24h、同币连亏' +
-          (c.symbolLossStreakLimit || 0) + '笔黑名单48h、同方向连亏' + (c.dirLossStreakLimit || 0) +
-          '笔暂停12h、强度分层仓位(<80半仓/80-84七成半/85+全仓)、流动性/振幅/费率拥挤过滤、' +
+          (c.maxPerSymbolPerDay || 2) + '次、亏损冷却/快速止损冷却已退役、同币连亏' +
+          (c.symbolLossStreakLimit || 0) + '笔黑名单48h（v3.29已退役=0）、同方向连亏暂停（已退役=0）、强度分层仓位(<80半仓/80-84七成半/85+全仓)、流动性/振幅/费率拥挤过滤、' +
           '保本止损、48h时间止损、止损按止损价封顶结算（模拟口径，真实跳空可能超止损）。' +
           '亏损全部计入成绩单，不美化；不承诺收益。\n' +
           '- v3.27 影子对照：旧追涨评分下单开关' + (c.legacySignalOrder ? '已开启（旧评分模拟下单）' : '默认关（只记录对照、不下单）') +

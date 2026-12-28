@@ -1114,3 +1114,18 @@ body[data-view="amani"] .splitter{display:none}
   #mobileNav button{flex:1;min-width:0;padding:4px 1px}
   #mobileNav button span{font-size:11px}
 }
+
+/* v3.29 山寨做空80分 */
+.v329-card{border-color:var(--accent,#f0b90b)}
+.v329-note{font-size:13px;line-height:1.55;margin:4px 0}
+.v329-err{color:#f59e0b;font-size:13px;margin:4px 0}
+.v329-sc{font-size:13px;line-height:1.6;margin:6px 0}
+.v329-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.v329-tools input,.v329-tools select{min-height:42px;border-radius:9px;padding:0 10px;background:var(--panel);color:inherit;border:1px solid var(--border);font-size:14px}
+.v329-tools input{flex:1;min-width:130px}
+.v329-tools button{min-height:42px}
+.v329-sub{font-size:13.5px;margin:10px 0 2px}
+.v329-scroll{max-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.v329-score{font-weight:800;color:var(--muted,#94a3b8);white-space:nowrap}
+.v329-score.hit{color:#f6465d;font-size:16px}
+.v329-why{flex:1;min-width:0;line-height:1.45}
