@@ -1,4 +1,4 @@
-/* 链上雷达 v3.30 —— 山寨只做空 · 80 分证据门槛 · 多币并行模拟（纯函数核心）
+/* 链上雷达 v3.32 —— 山寨只做空 · 80 分证据门槛 · 多币并行模拟（纯函数核心）
  * 硬规则：
  *  - 只做空山寨，排除 BTC/ETH/SOL 及稳定币/包装币；不做多、不含主流。
  *  - 80 分是证据门槛，不是 80% 胜率保证。>=80 且无否决才报告/提醒/模拟开仓；
@@ -13,7 +13,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '3.30';
+  var VERSION = '3.38';
   var REPORT_THRESHOLD = 80;
   var EXCLUDED = {
     BTC: 1, ETH: 1, SOL: 1,
@@ -24,7 +24,7 @@
     XAUT: 1, PAXG: 1, KBTC: 1
   };
   /* 真千倍币名单（与 data.js MEME_1000 一致）：只有这些才剥 K/1000 前缀，
-     KAVA/KMNO 等正常 K 开头币绝不误剥（v3.30 修 v3.30 回归）。 */
+     KAVA/KMNO 等正常 K 开头币绝不误剥（v3.32 修 v3.32 回归）。 */
   var MEME_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1 };
   var HORIZONS = [
     { key: '1h', label: '1小时', ms: 3600e3 },
@@ -187,7 +187,7 @@
     var comp = {};
     function add(key, label, max, pts, why, knownFrac) {
       /* knownFrac：该项子输入齐全程度 0..1，覆盖率按比例计，
-         不再因只有资金费/价差一项就把整项算满覆盖（v3.30）。 */
+         不再因只有资金费/价差一项就把整项算满覆盖（v3.32）。 */
       var frac = pts == null ? 0 : (knownFrac == null ? 1 : clamp(knownFrac, 0, 1));
       comp[key] = { label: label, max: max, points: pts == null ? 0 : Math.round(pts * 10) / 10,
         known: pts != null, knownFrac: frac, why: why || '' };
@@ -464,7 +464,7 @@
       checkBreaker(now);
       (results || []).forEach(function (r) {
         if (!r || !r.symbol) return;
-        /* v3.30 去重修复：影子记录不得吞掉随后真达标的信号——
+        /* v3.32 去重修复：影子记录不得吞掉随后真达标的信号——
            旧版首轮扫描把候选全记影子后，4h 内即使冲到 80 分也被
            当重复跳过，永远报不出来。现：影子只挡影子、报告只挡
            报告；影子后达标照常报告/排队模拟。 */
@@ -596,7 +596,7 @@
       checkVerdicts(priceMap, now);
       return events;
     }
-    /* 价格表键归一化：行情表里是 KPEPE、信号里是 PEPE，不归一化判定永远等不到价（v3.30） */
+    /* 价格表键归一化：行情表里是 KPEPE、信号里是 PEPE，不归一化判定永远等不到价（v3.32） */
     function normPriceMap(priceMap) {
       if (!priceMap) return null;
       var out = {};

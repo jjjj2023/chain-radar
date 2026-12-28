@@ -2734,10 +2734,16 @@
         if (!ms) return false;
         intervalMs = ms;
         symbolInfo.interval = String(period);
+        /* v3.32 切周期不拿旧周期数据聚合冒充新周期；等新数据setData。
+           仅当已有数据间距确实细于新周期且是同源细分时才聚合，
+           且聚合后根数不少于30才采用，避免十几根日线冒充30m。 */
         var src = rawCandles.length ? rawCandles : candles;
         if (src.length > 1) {
           var spacing = (src[src.length - 1].t - src[0].t) / (src.length - 1);
-          if (spacing < ms * 0.9) { candles = aggregateCandles(src, ms); indCache = null; }
+          if (spacing < ms * 0.9) {
+            var agg = aggregateCandles(src, ms);
+            if (agg.length >= 30) { candles = agg; indCache = null; }
+          }
         }
         dataVersion++;
         if (candles.length) resetView();

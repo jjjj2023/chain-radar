@@ -6,11 +6,11 @@ let n=0;const ok=(c,m)=>{assert(c,m);n++;console.log('ok -',m);};
 function mem(init){const m=Object.assign({},init||{});return{getItem:k=>m[k]||null,setItem:(k,v)=>{m[k]=v;}};}
 const day=new Date();day.setHours(10,0,0,0);const T0=day.getTime();
 const up={symbol:'AAA',price:100,change:10,volume:5e8,high:101,low:90};
-ok(A.version==='3.30','version 3.27');
+ok(A.version==='3.32','version 3.27');
 let c=A.createAutoSim(mem(),'d').config();
 ok(c.enabled===false&&c.shortThresholdBonus===6&&c.shortConfirmMs===240000,'short +6/240s, sim off default');
 ok(c.stopLossPct===8&&c.takeProfitPct===16&&c.exitBand===10&&c.breakevenAtPct===5,'SL8/TP16/exit10/be5');
-ok(c.symbolLossStreakLimit===0&&c.symbolBlacklistMs===0&&c.dirLossStreakLimit===0&&c.lossCooldownMs===0&&c.fastStopCooldownMs===0,'v3.30 blacklist/streak/loss-cooldown retired');
+ok(c.symbolLossStreakLimit===0&&c.symbolBlacklistMs===0&&c.dirLossStreakLimit===0&&c.lossCooldownMs===0&&c.fastStopCooldownMs===0,'v3.32 blacklist/streak/loss-cooldown retired');
 // migration: old defaults upgrade, user-modified preserved
 let old={config:{enabled:true,legacySignalOrder:true,threshold:76,amountUsd:50,leverage:2,stopLossPct:6,takeProfitPct:12,
   shortThresholdBonus:4,shortConfirmMs:180000,exitBand:20,maxChasePct:15,cfgVer:323},
@@ -38,7 +38,7 @@ sim3.setConfig({enabled:true,legacySignalOrder:true,threshold:50,confirmMs:0,max
   stopCooldownMs:0,reentryCooldownMs:0,lossCooldownMs:0,breakevenAtPct:0});
 sim3.tick([up],T0);sim3.checkStops([{symbol:'AAA',price:90}],T0+10*60000);
 ok(sim3.trades().length===1&&sim3.trades()[0].pnl<0,'fast stop closed loss');
-sim3.tick([up],T0+12*3600000);ok(sim3.positions().length===1,'v3.30 fast-stop cooldown retired, loss still recorded');sim3.checkStops([{symbol:'AAA',price:110}],T0+13*3600000);
+sim3.tick([up],T0+12*3600000);ok(sim3.positions().length===1,'v3.32 fast-stop cooldown retired, loss still recorded');sim3.checkStops([{symbol:'AAA',price:110}],T0+13*3600000);
 sim3.tick([up],T0+25*3600000);ok(sim3.positions().length===1,'after 24h can reenter');
 // symbol loss streak blacklist 48h (slow losses, no fast-stop)
 let sim4=A.createAutoSim(mem(),'h');
@@ -47,7 +47,7 @@ sim4.setConfig({enabled:true,legacySignalOrder:true,threshold:50,confirmMs:0,max
 sim4.tick([up],T0);sim4.checkStops([{symbol:'AAA',price:90}],T0+2*3600000);
 sim4.tick([up],T0+3*3600000);sim4.checkStops([{symbol:'AAA',price:90}],T0+5*3600000);
 ok(sim4.trades().length===2,'two losses recorded');
-sim4.tick([up],T0+30*3600000);ok(sim4.positions().length===1,'v3.30 no blacklist after 2 losses');sim4.checkStops([{symbol:'AAA',price:110}],T0+31*3600000);
+sim4.tick([up],T0+30*3600000);ok(sim4.positions().length===1,'v3.32 no blacklist after 2 losses');sim4.checkStops([{symbol:'AAA',price:110}],T0+31*3600000);
 sim4.tick([up],T0+54*3600000);ok(sim4.positions().length===1,'blacklist expires');
 // direction pause: 3 consecutive long losses pause longs, shorts unaffected check via config direction
 let sim5=A.createAutoSim(mem(),'i');
@@ -57,7 +57,7 @@ sim5.setConfig({enabled:true,legacySignalOrder:true,threshold:50,confirmMs:0,sho
   sim5.tick([t],T0+i*60000);sim5.checkStops([{symbol:s,price:90}],T0+i*60000+2*3600000);});
 ok(sim5.trades().length===3,'3 long losses');
 sim5.tick([{symbol:'DDD',price:100,change:10,volume:5e8,high:101,low:90}],T0+3*3600000);
-ok(sim5.positions().length===1,'v3.30 no direction streak pause');sim5.checkStops([{symbol:'DDD',price:110}],T0+4*3600000);
+ok(sim5.positions().length===1,'v3.32 no direction streak pause');sim5.checkStops([{symbol:'DDD',price:110}],T0+4*3600000);
 sim5.tick([{symbol:'DDD',price:100,change:10,volume:5e8,high:101,low:90}],T0+16*3600000);
 ok(sim5.positions().length===1,'direction pause expires');
 // breakeven stop
@@ -77,8 +77,8 @@ ok(A.directionOffset(oldBad,'做空',now)===0,'old trades expire from adaptive')
 ok(A.symbolOffset([{symbol:'SKYAI1',pnl:-5,closeAt:now},{symbol:'SKYAI1',pnl:-3,closeAt:now},{symbol:'SKYAI1',pnl:1,closeAt:now}],'SKYAI1',now)===4,'symbol offset +4');
 // markdown honesty
 const md=sim6.markdown({device:'test'});
-ok(md.includes('v3.30')&&md.includes('亏损全部计入')&&md.includes('不承诺收益'),'markdown v3.27 honest');
+ok(md.includes('v3.32')&&md.includes('亏损全部计入')&&md.includes('不承诺收益'),'markdown v3.27 honest');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const app=fs.readFileSync(path.join(__dirname,'..','js','app.js'),'utf8');
-ok(html.includes('v3.30')&&app.includes('拉黑/连亏暂停已退役'),'ui version+protection text');
+ok(html.includes('v3.32')&&app.includes('拉黑/连亏暂停已退役'),'ui version+protection text');
 console.log('v326 tests',n,'passed');

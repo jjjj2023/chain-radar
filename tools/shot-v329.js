@@ -237,7 +237,7 @@ async function main() {
             ' cardTop=' + (card?Math.round(card.getBoundingClientRect().top):-1) +
             ' hit='+txt.includes('DOGE')+' note='+txt.includes('不是80%胜率保证') +
             ' scorecard='+txt.includes('扣成本期望')+' shadow='+txt.includes('弃权 / 影子') +
-            ' overflow='+(document.documentElement.scrollWidth>369); })()`],
+            ' domInteractiveMs='+Math.round((performance.getEntriesByType('navigation')[0]||{}).domInteractive||-1)+' overflow='+(document.documentElement.scrollWidth>369); })()`],
         ['home-search', `(function(){ var inp=document.getElementById('v329Search');
           if(inp){inp.value='d';inp.dispatchEvent(new Event('input',{bubbles:true}));}
           var vis=Array.prototype.slice.call(document.querySelectorAll('.v329-row'))

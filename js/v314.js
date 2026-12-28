@@ -368,6 +368,7 @@
     try { navigator.vibrate(alertGrade(level).vibrate); return true; } catch (e) { return false; } };
   window.CR314.showUrgent = function (text) {
     var old = document.getElementById('urgentBanner'); if (old) old.remove();
+    if (window.CR314._urgentRep) { clearInterval(window.CR314._urgentRep); window.CR314._urgentRep = null; } /* v3.32 防震动定时器叠加 */
     var el = document.createElement('div'); el.id = 'urgentBanner'; el.className = 'urgent-banner';
     el.innerHTML = '<b>紧急提醒</b><div>' + text + '</div>' +
       '<div class="btn-row"><button class="btn sm" id="urgentAck">知道了</button>' +
@@ -375,12 +376,12 @@
       '<div class="muted small">未确认每5分钟重复提醒 · 请先打开通知权限（设置→应用→链上雷达→通知）</div>';
     document.body.appendChild(el);
     if (window.CR314.vibrateOn(3) && navigator.vibrate) { try { navigator.vibrate([300,100,300,100,300]); } catch (e) {} }
-    var rep = setInterval(function () {
+    var rep = window.CR314._urgentRep = setInterval(function () {
       if (!document.getElementById('urgentBanner')) { clearInterval(rep); return; }
       if (window.CR314.vibrateOn(3) && navigator.vibrate) { try { navigator.vibrate([300,100,300]); } catch (e) {} }
     }, 300000);
-    el.querySelector('#urgentAck').onclick = function () { bumpStat('ack'); el.remove(); };
-    el.querySelector('#urgentFalse').onclick = function () { bumpStat('false'); el.remove(); };
+    el.querySelector('#urgentAck').onclick = function () { bumpStat('ack'); clearInterval(rep); el.remove(); };
+    el.querySelector('#urgentFalse').onclick = function () { bumpStat('false'); clearInterval(rep); el.remove(); };
     function bumpStat(k) { try { var st = JSON.parse(localStorage.getItem('cr314-alert-stats') || '{}');
       st[k] = (st[k] || 0) + 1; localStorage.setItem('cr314-alert-stats', JSON.stringify(st)); } catch (e) {} }
   };

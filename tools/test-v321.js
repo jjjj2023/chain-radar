@@ -12,9 +12,9 @@ const html = rd('index.html'), manifest = rd('android/AndroidManifest.xml');
 const pkg = JSON.parse(rd('desktop/package.json'));
 
 ok('version 3.27 badge+manifest+exe', () => {
-  assert.ok(html.includes('ver-badge">v3.30'));
-  assert.ok(manifest.includes('versionCode=\"34\"') && manifest.includes('versionName="3.30"'));
-  assert.strictEqual(pkg.version, '3.30.0');
+  assert.ok(html.includes('ver-badge">v3.32'));
+  assert.ok(manifest.includes('versionCode=\"36\"') && manifest.includes('versionName="3.32"'));
+  assert.strictEqual(pkg.version, '3.32.0');
 });
 
 /* mock fetch：记录 URL，返回一根 Binance 格式 K线 */

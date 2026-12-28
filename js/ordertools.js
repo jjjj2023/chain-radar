@@ -59,7 +59,7 @@ function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36
 function num(v, d) { if (v == null || v === '') return d; var n = Number(v); return isFinite(n) ? n : d; }
 function pick(v, d) { return v == null ? d : v; }
 function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
-function today() { return new Date(now()).toISOString().slice(0, 10); }
+function today() { var d = new Date(now()); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); } /* v3.32 本地日期 */
 function normCoin(c) { return String(c || '').trim().toUpperCase().replace(/USDT$/, ''); }
 function normSide(s) {
   s = String(s || '').toLowerCase();

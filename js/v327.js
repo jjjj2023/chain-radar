@@ -16,7 +16,7 @@
  * Node 可 require 纯函数（buildModel/cardsHTML）做单测，无 DOM 时不报错。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.30';
+  var VERSION = '3.38';
   var LEDGER_KEY = 'chainradar.decision.ledger.v1';
   var LEDGER_BACKUP_KEY = 'chainradar.decision.ledger.v1.corrupt-backup';
   var AUTOSIM_KEY = 'chainradar.autosim.v1';
@@ -307,7 +307,7 @@
     section.id = 'v327Cards'; section.className = 'v327-wrap';
     section.setAttribute('aria-label', '今日决策三屏 v' + VERSION);
     var wrap = home.querySelector('.home-wrap');
-    /* v3.30：80分山寨做空卡占第一屏，三屏插到它之后 */
+    /* v3.32：80分山寨做空卡占第一屏，三屏插到它之后 */
     var v329card = wrap && wrap.querySelector('.v329-card');
     if (v329card && v329card.nextSibling) wrap.insertBefore(section, v329card.nextSibling);
     else if (v329card) wrap.appendChild(section);

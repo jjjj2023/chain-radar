@@ -51,7 +51,7 @@ function now() { return Date.now(); }
 function uid(p) { return p + now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function num(v, d) { if (v == null || v === '') return d; var n = Number(v); return isFinite(n) ? n : d; }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); } /* v3.32 本地日期，北京时间午夜换日 */
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 /* ================= 事件 ================= */
@@ -330,7 +330,13 @@ function takePriceOf(side, entry, pct) {
 }
 function markOf(coin) { var m = S.lastPrices[coin]; return m ? m.price : null; }
 function rollDay(bucket) {
-  if (bucket.daily.date !== today()) { bucket.daily = { date: today(), pnl: 0 }; }
+  if (bucket.daily.date !== today()) {
+    bucket.daily = { date: today(), pnl: 0 };
+    /* v3.32 单日熔断次日自动解除；一键全停(killed)不解除 */
+    if (bucket.dailyLossHalted) bucket.dailyLossHalted = false;
+    if (bucket === S.auto && S.auto.halted && /单日|熔断/.test(S.auto.haltReason || '') &&
+        S.auto.state !== 'killed') { S.auto.halted = false; S.auto.haltReason = ''; S.auto.state = 'off'; }
+  }
 }
 function presentPosition(p) {
   var mark = markOf(p.coin) || p.entry;

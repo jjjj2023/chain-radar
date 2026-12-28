@@ -16,8 +16,8 @@ const mem = () => { const m = {}; return { getItem: k => (k in m ? m[k] : null),
 
 (async () => {
 /* ── 版本 ── */
-ok('version 3.6 analysis/data/smart', A.version === '3.30');
-ok('version shown app/html', app.includes('ChainRadar v3.30') && html.includes('ChainRadar v3.30'));
+ok('version 3.6 analysis/data/smart', A.version === '3.32');
+ok('version shown app/html', app.includes('ChainRadar v3.32') && html.includes('ChainRadar v3.32'));
 
 /* ── P0-1 跟单接线（app 静态） ── */
 ok('app feeds signals to CopyTrade', /feedCopySignals\(state\.markers\)/.test(app) && app.includes('onSignal'));

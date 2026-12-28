@@ -485,6 +485,10 @@
     set: function (key, value) {
       memoryStore[key] = value;
       try { if (global.localStorage) global.localStorage.setItem(key, value); } catch (e) { /* 内存降级 */ }
+    },
+    remove: function (key) {
+      delete memoryStore[key];
+      try { if (global.localStorage) global.localStorage.removeItem(key); } catch (e) {}
     }
   };
 
@@ -1362,6 +1366,14 @@
     return attempts;
   }
   function klineCacheStore(key, rows, source) {
+    try { /* v3.32 本地K线缓存键封顶40，防配额爆 */
+      var idx = [];
+      try { idx = JSON.parse(storage.get('chainradar.klineCache.idx') || '[]'); } catch (e) {}
+      if (idx.indexOf(key) < 0) idx.push(key);
+      while (idx.length > 40) { var oldK = idx.shift();
+        try { storage.remove('chainradar.klineCache.v1.' + oldK); } catch (e) {} }
+      storage.set('chainradar.klineCache.idx', JSON.stringify(idx));
+    } catch (e) {}
     try { storage.set('chainradar.klineCache.v1.' + key,
       JSON.stringify({ at: Date.now(), rows: rows.slice(-500), source: source })); } catch (e) {}
   }
@@ -1446,6 +1458,18 @@
                 return;
               }
               rows = normCandleRows(rows).slice(-lim);
+              /* v3.32 错周期/稀疏数据不许胜出：间距远大于所选周期
+                 （如30m请求返回日线十几根）或根数太少，视为该源无数据，
+                 继续等其他源补位，不拿错周期算指标/信号。 */
+              if (rows.length > 2) {
+                var diffs = [];
+                for (var di = 1; di < rows.length; di++) diffs.push(rows[di].t - rows[di - 1].t);
+                diffs.sort(function (x, y) { return x - y; });
+                var med = diffs[Math.floor(diffs.length / 2)];
+                if (med > INTERVALS[interval] * 1.8) {
+                  errors.push(a.label + ' 周期不符已跳过'); rows = [];
+                }
+              }
               if (rows.length) recordSourceResult(a.name, true); // v3.9 成功清降权
               if (rows.length && !done) { done = true; resolve({ attempt: a, rows: rows }); return; }
               if (!rows.length && !done) errors.push(a.label + ' 无数据');
@@ -1478,6 +1502,8 @@
           if (!win) return tryRound(idx + 1);
           var rows = win.rows, a = win.attempt;
           klineCache[cacheKey] = { at: Date.now(), rows: rows, source: a.label, total: rows.length };
+          var ck = Object.keys(klineCache); /* v3.32 长运行缓存封顶 */
+          if (ck.length > 60) ck.slice(0, ck.length - 60).forEach(function (k) { delete klineCache[k]; });
           klineCacheStore(cacheKey, rows, a.label);
           logRepair(sym + ' K线来源 ' + a.label + '（多源竞速补位）');
           return tagArray(rows.slice(), a.label, { symbol: sym, interval: interval,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build 链上雷达 ChainRadar APK (v3.30, versionCode 33) without Gradle:
+# Build 链上雷达 ChainRadar APK (v3.38, versionCode 42) without Gradle:
 # CHECK_ONLY=1 ./build.sh  -> verify toolchain/compile/dex only, no final APK.
 # aapt2 + javac + d8 + zipalign + apksigner (same pattern as tv-player).
 #
@@ -45,9 +45,9 @@ rm -rf build/assets
 mkdir -p build/assets/www
 ASSET_MODE="placeholder"
 if [ -f "$WEB_DIR/index.html" ]; then
-  cp "$WEB_DIR/index.html" build/assets/www/index.html
-  if [ -d "$WEB_DIR/css" ]; then cp -r "$WEB_DIR/css" build/assets/www/css; else echo "WARN: ../css missing"; fi
-  if [ -d "$WEB_DIR/js" ]; then cp -r "$WEB_DIR/js" build/assets/www/js; else echo "WARN: ../js missing"; fi
+  # v3.38 单文件内联：css/js 全内联进 index.html，WebView 重载不依赖子资源，
+  # 防运行一段时间后样式/脚本丢失界面崩坏。
+  node "$WEB_DIR/tools/build-inline.js" build/assets/www/index.html
   # Optional v2 asset folders, copied only when the web build provides them.
   for d in assets img images fonts; do
     if [ -d "$WEB_DIR/$d" ]; then cp -r "$WEB_DIR/$d" "build/assets/www/$d"; echo "staged optional ../$d"; fi
@@ -72,8 +72,8 @@ HTML
 fi
 # 双版本构建开关：EDITION=personal 个人版永久解锁；默认 public 公开版试用+打赏
 EDITION="${EDITION:-public}"
-if [ "$EDITION" = "personal" ] && [ -f build/assets/www/js/edition.js ]; then
-  sed -i "s/window.CR_EDITION = 'public'/window.CR_EDITION = 'personal'/" build/assets/www/js/edition.js
+if [ "$EDITION" = "personal" ] && [ -f build/assets/www/index.html ]; then
+  sed -i "s/window.CR_EDITION = 'public'/window.CR_EDITION = 'personal'/" build/assets/www/index.html
   echo "EDITION=personal（个人版永久解锁）"
 else
   echo "EDITION=public（公开版试用+打赏解锁）"
@@ -86,7 +86,7 @@ echo "== compile resources =="
   --manifest AndroidManifest.xml build/res.zip \
   -A build/assets \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 33 --version-name 3.30
+  --version-code 42 --version-name 3.38
 
 echo "== compile java =="
 find src -name '*.java' > build/sources.txt
