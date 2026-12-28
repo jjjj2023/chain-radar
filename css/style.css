@@ -1154,3 +1154,21 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 @media(max-width:768px){#agentDrawer.amani-panel .amani-solo-input{grid-template-columns:minmax(0,1fr) auto;padding:10px}#agentDrawer.amani-panel .amani-solo-input label{grid-column:1/-1}body[data-mtab="amani"] #amaniView{padding-bottom:64px}}
 
 .auto-model-toggle{color:#fbbf24;font-weight:800}#autoModelState{color:#2ecc71;font-weight:700}
+
+/* v3.39 AI 调度中心 */
+.ai-manager{flex:none;max-height:42dvh;overflow-y:auto;margin:10px 12px 0;padding:12px;border:2px solid #f59e0b;border-radius:12px;background:linear-gradient(180deg,rgba(245,158,11,.14),var(--panel2))}
+.aim-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:9px}
+.aim-controls select{min-height:42px;border-radius:9px;padding:0 10px;background:var(--panel);color:inherit;border:1px solid var(--border)}
+.aim-controls button{min-height:42px;padding:0 18px;font-weight:800}
+.aim-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
+.aim-running{color:#fbbf24;font-weight:800}
+.aim-decision{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0;padding:9px;border-radius:9px;background:var(--panel);border:1px solid var(--border)}
+.aim-decision b{font-size:18px;color:#fbbf24}
+.aim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.aim-lane{padding:9px;border-radius:9px;background:var(--panel);border:1px solid var(--border);min-width:0}
+.aim-lane b{font-size:13px}.aim-lane p{margin:5px 0 0;font-size:12px;line-height:1.55;color:var(--text2);word-break:break-word}
+.aim-lane.done{border-color:rgba(46,204,113,.55)}.aim-lane.error,.aim-lane.timeout{border-color:rgba(246,70,93,.65)}
+.aim-lane.unavailable{border-color:rgba(245,158,11,.65)}
+.aim-ms{float:right;color:var(--muted);font-size:11px}
+.aim-actions{font-size:12.5px;line-height:1.65;margin:9px 0 0}
+@media(max-width:768px){.ai-manager{max-height:36dvh;margin:8px 8px 0;padding:10px}.aim-grid{grid-template-columns:1fr}.aim-controls button{flex:1}}

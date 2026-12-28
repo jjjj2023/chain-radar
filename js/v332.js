@@ -4,7 +4,7 @@
  * 模型只作影子证据：下载了不等于启用喊单，验证门不过不影响正式提醒。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.38';
+  var VERSION = '3.39';
   var HF = 'https://huggingface.co/', MIRROR = 'https://hf-mirror.com/';
   function hfFiles(repo, names) {
     return names.map(function (n) {
@@ -48,7 +48,7 @@
         cnAlt: MIRROR + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
         intl: HF + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf' }] }
   ];
-  /* v3.38 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
+  /* v3.39 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
      按通不通/快慢排序下载，失败自动换下一个。auto=国内镜像+国外官方+
      互换镜像双生地址全试；cn/intl 只试所选源。 */
   function candidatesFor(f, source) {

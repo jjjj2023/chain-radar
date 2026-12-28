@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* v3.38 单文件内联构建：把 index.html 引用的 css/style.css 与 js/*.js
+/* v3.39 单文件内联构建：把 index.html 引用的 css/style.css 与 js/*.js
  * 全部内联进一个 HTML。根源修复「运行一段时间界面崩坏」：
  * 旧版电脑版是 portable 单 exe，运行时解压到系统临时目录，
  * 渲染进程崩溃/重载或临时文件被清理/杀软拦截后，css/js 子资源
@@ -30,12 +30,12 @@ function buildInline(root) {
     throw new Error('index.html 里找不到 css/style.css 引用，内联中止');
   }
   html = html.replace(/<link rel="stylesheet" href="css\/style\.css">/,
-    '<style>/* css/style.css 内联 v3.38 */\n' + escapeStyle(css) + '\n</style>');
+    '<style>/* css/style.css 内联 v3.39 */\n' + escapeStyle(css) + '\n</style>');
   let inlined = 0;
   html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (m, src) => {
     const code = fs.readFileSync(path.join(root, src), 'utf8');
     inlined++;
-    return '<script>/* ' + src + ' 内联 v3.38 */\n' + escapeScript(code) + '\n</script>';
+    return '<script>/* ' + src + ' 内联 v3.39 */\n' + escapeScript(code) + '\n</script>';
   });
   if (inlined < 10) throw new Error('内联脚本太少(' + inlined + ')，中止');
   if (/<script src=|<link rel="stylesheet"/.test(html)) {

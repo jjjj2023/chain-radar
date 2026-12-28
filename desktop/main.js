@@ -40,7 +40,7 @@ else {
       if (r !== 0) e.preventDefault();
     });
     win.on('closed', () => { win = null; });
-    /* v3.38 渲染崩溃自愈：旧版崩溃后原地 reload，portable 临时解压文件
+    /* v3.39 渲染崩溃自愈：旧版崩溃后原地 reload，portable 临时解压文件
        若已被清理/拦截，css/js 子资源加载失败，界面变无样式崩坏图。
        现在页面已单文件内联（无子资源），崩溃时整体 relaunch 重新解压，
        10分钟内最多3次防死循环，原因记 userData/crash.log 供排查。 */
@@ -88,7 +88,7 @@ else {
       { label: '全屏', accelerator: 'F11', click: () => win && win.setFullScreen(!win.isFullScreen()) }
     ]},
     { label: '帮助', submenu: [
-      { label: '关于链上雷达', click: () => dialog.showMessageBox(win, { title: '关于', message: '链上雷达 ChainRadar v3.38', detail: '专业交易终端 + 智能分析。数据来自公开接口，不保证盈利，非投资建议。' }) }
+      { label: '关于链上雷达', click: () => dialog.showMessageBox(win, { title: '关于', message: '链上雷达 ChainRadar v3.39', detail: '专业交易终端 + 智能分析。数据来自公开接口，不保证盈利，非投资建议。' }) }
     ]}
   ]);
   /* v3.32 系统通知点击：渲染层跳K线前先把窗口恢复/显示/置前 */
@@ -309,7 +309,7 @@ else {
       const part = dest + '.part';
       let have = 0;
       try { have = fs.statSync(part).size; } catch (e) {}
-      const headers = { 'User-Agent': 'ChainRadar/3.38' };
+      const headers = { 'User-Agent': 'ChainRadar/3.39' };
       if (have > 0) headers.Range = 'bytes=' + have + '-';
       const req = https.get(u, { headers }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
@@ -363,7 +363,7 @@ else {
       try { u = new URL(url); } catch (e) { return resolve({ url, ok: false, ms: 0, error: '地址无效' }); }
       if (!hostAllowed(u)) return resolve({ url, ok: false, ms: 0, error: '域名不在优选名单：' + u.hostname });
       if ((depth || 0) > 10) return resolve({ url, ok: false, ms: Date.now() - t0, error: '跳转次数过多' });
-      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.38', Range: 'bytes=0-0' } }, (res) => {
+      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.39', Range: 'bytes=0-0' } }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
           return resolve(probeOne(new URL(res.headers.location, u).href, (depth || 0) + 1)
@@ -428,7 +428,7 @@ else {
       try { u = new URL(url); } catch (e) { return reject(new Error('地址无效')); }
       if (!hostAllowed(u)) return reject(new Error('域名不在优选名单：' + u.hostname));
       if ((depth || 0) > 5) return reject(new Error('跳转次数过多'));
-      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.38', Accept: 'application/json' } }, (res) => {
+      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.39', Accept: 'application/json' } }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
           return resolve(fetchJson(new URL(res.headers.location, u).href, (depth || 0) + 1));
