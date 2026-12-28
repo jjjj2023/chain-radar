@@ -1,4 +1,4 @@
-/* 链上雷达 v3.29 —— 山寨只做空 · 80 分证据门槛 · 多币并行模拟（纯函数核心）
+/* 链上雷达 v3.30 —— 山寨只做空 · 80 分证据门槛 · 多币并行模拟（纯函数核心）
  * 硬规则：
  *  - 只做空山寨，排除 BTC/ETH/SOL 及稳定币/包装币；不做多、不含主流。
  *  - 80 分是证据门槛，不是 80% 胜率保证。>=80 且无否决才报告/提醒/模拟开仓；
@@ -13,7 +13,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '3.29';
+  var VERSION = '3.30';
   var REPORT_THRESHOLD = 80;
   var EXCLUDED = {
     BTC: 1, ETH: 1, SOL: 1,
@@ -21,8 +21,11 @@
     BUSD: 1, GUSD: 1, FRAX: 1, LUSD: 1, USD1: 1, USDG: 1, RLUSD: 1, EURC: 1,
     WBTC: 1, WETH: 1, WSOL: 1, STETH: 1, WSTETH: 1, CBETH: 1, RETH: 1,
     BETH: 1, WBETH: 1, EZETH: 1, WEETH: 1, JITOSOL: 1, MSOL: 1, BNSOL: 1,
-    XAUT: 1, PAXG: 1
+    XAUT: 1, PAXG: 1, KBTC: 1
   };
+  /* 真千倍币名单（与 data.js MEME_1000 一致）：只有这些才剥 K/1000 前缀，
+     KAVA/KMNO 等正常 K 开头币绝不误剥（v3.30 修 v3.30 回归）。 */
+  var MEME_1000 = { PEPE: 1, SHIB: 1, BONK: 1, FLOKI: 1, LUNC: 1, XEC: 1, SATS: 1, RATS: 1 };
   var HORIZONS = [
     { key: '1h', label: '1小时', ms: 3600e3 },
     { key: '4h', label: '4小时', ms: 4 * 3600e3 },
@@ -37,8 +40,10 @@
   function baseSymbol(s) {
     var raw = String(s || '').toUpperCase().trim();
     if (EXCLUDED[raw]) return raw; /* USDT 本身不能被后缀剥成空 */
-    var b = raw.replace(/[-_/]?(USDT|USDC|USD|PERP|SWAP)$/i, '')
-      .replace(/^1000/, '').replace(/^K(?=[A-Z]{3,})/, '');
+    var b = raw.replace(/[-_/]?(USDT|USDC|USD|PERP|SWAP)$/i, '');
+    var m1000 = b.match(/^1000([A-Z]+)$/);
+    if (m1000 && MEME_1000[m1000[1]]) b = m1000[1];
+    else if (b[0] === 'K' && MEME_1000[b.slice(1)]) b = b.slice(1);
     return b || raw;
   }
   function isExcluded(s) { return !!EXCLUDED[baseSymbol(s)]; }
@@ -180,9 +185,12 @@
     var sym = baseSymbol(input.symbol);
     var vetoes = [], reasons = [], missing = [];
     var comp = {};
-    function add(key, label, max, pts, why) {
+    function add(key, label, max, pts, why, knownFrac) {
+      /* knownFrac：该项子输入齐全程度 0..1，覆盖率按比例计，
+         不再因只有资金费/价差一项就把整项算满覆盖（v3.30）。 */
+      var frac = pts == null ? 0 : (knownFrac == null ? 1 : clamp(knownFrac, 0, 1));
       comp[key] = { label: label, max: max, points: pts == null ? 0 : Math.round(pts * 10) / 10,
-        known: pts != null, why: why || '' };
+        known: pts != null, knownFrac: frac, why: why || '' };
       if (pts == null) missing.push(label);
       else if (pts >= max * 0.5 && why) reasons.push(why);
     }
@@ -200,21 +208,23 @@
       var zPts = zGap == null ? clamp(gap / 0.5, 0, 1) * 5 : clamp(zGap / 3, 0, 1) * 10;
       add('cvd', '现货-永续CVD背离', 25, gapPts + zPts,
         '永续主动买强于现货（归一化Delta 永续' + pd.toFixed(2) + ' vs 现货' + sd.toFixed(2) +
-        (zGap != null ? '，z差' + zGap.toFixed(1) : '') + '），杠杆推涨现货不跟');
+        (zGap != null ? '，z差' + zGap.toFixed(1) : '') + '），杠杆推涨现货不跟',
+        zGap == null ? 0.75 : 1);
     }
     /* 2) OI×价格×资金费拥挤 25 */
     var oi1 = num(input.oiChange1hPct), oi4 = num(input.oiChange4hPct);
     var fund = num(input.fundingPct8h), ch1 = num(input.change1hPct), ch4 = num(input.change4hPct);
     if (oi1 == null && oi4 == null && fund == null) add('crowding', 'OI×价格×资金费拥挤', 25, null, '');
     else {
-      var oiChg = oi1 != null ? oi1 : oi4 / 2;
+      var oiChg = oi1 != null ? oi1 : (oi4 != null ? oi4 / 2 : null);
       var oiPts = oiChg == null ? 0 : clamp(oiChg / 15, 0, 1) * 12;
       var fundPts = fund == null ? 0 : clamp((fund - 0.01) / 0.09, 0, 1) * 8;
       var pxPts = (ch4 != null && oiChg != null && ch4 > 0 && oiChg > 0)
         ? clamp(Math.min(ch4 / 15, oiChg / 15), 0, 1) * 5 : 0;
       add('crowding', 'OI×价格×资金费拥挤', 25, oiPts + fundPts + pxPts,
         'OI' + (oiChg == null ? '未知' : (oiChg >= 0 ? '+' : '') + oiChg.toFixed(1) + '%') +
-        '、资金费' + (fund == null ? '未知' : fund.toFixed(4) + '%/8h') + '，多头拥挤');
+        '、资金费' + (fund == null ? '未知' : fund.toFixed(4) + '%/8h') + '，多头拥挤',
+        (oiChg != null ? 0.6 : 0) + (fund != null ? 0.4 : 0));
     }
     /* 3) 爆仓衰竭 15 */
     var liq = num(input.liqExhaustion);
@@ -229,7 +239,8 @@
       var bsPts = basis == null ? 0 : clamp(basis / 0.4, 0, 1) * 7;
       add('cross', '跨所资金费/基差', 15, fsPts + bsPts,
         '跨所费率差' + (fspread == null ? '未知' : fspread.toFixed(4) + '%') +
-        '、永续溢价' + (basis == null ? '未知' : basis.toFixed(2) + '%'));
+        '、永续溢价' + (basis == null ? '未知' : basis.toFixed(2) + '%'),
+        (fspread != null ? 0.5 : 0) + (basis != null ? 0.5 : 0));
     }
     /* 5) 盘口失衡/价差 10：卖盘厚加分，价差宽过滤（否决见下） */
     var imb = num(input.bookImbalance), spread = num(input.spreadBps);
@@ -239,7 +250,8 @@
       var spPts = spread == null ? 0 : (spread <= 5 ? 4 : spread <= 10 ? 3 : spread <= 20 ? 1.5 : 0);
       add('book', '盘口失衡/价差', 10, imbPts + spPts,
         '盘口失衡' + (imb == null ? '未知' : imb.toFixed(2)) +
-        '（负=卖盘厚）、价差' + (spread == null ? '未知' : spread.toFixed(1) + 'bps'));
+        '（负=卖盘厚）、价差' + (spread == null ? '未知' : spread.toFixed(1) + 'bps'),
+        (imb != null ? 0.6 : 0) + (spread != null ? 0.4 : 0));
     }
     /* 6) 涨幅透支 + 现货不跟 10 */
     var follow = num(input.spotFollowRatio);
@@ -250,7 +262,8 @@
       var folPts = follow == null ? 0 : clamp((0.7 - follow) / 0.7, 0, 1) * 4;
       add('extension', '涨幅透支/现货不跟', 10, extPts + folPts,
         '涨幅透支（4h ' + (ch4 == null ? '未知' : ch4.toFixed(1) + '%') + '）、现货跟随度' +
-        (follow == null ? '未知' : follow.toFixed(2)));
+        (follow == null ? '未知' : follow.toFixed(2)),
+        ((ch4 != null || ch1 != null) ? 0.6 : 0) + (follow != null ? 0.4 : 0));
     }
 
     /* 否决 / 弃权 */
@@ -272,11 +285,11 @@
     var totalMax = 100, knownMax = 0, score = 0;
     Object.keys(comp).forEach(function (k) {
       score += comp[k].points;
-      if (comp[k].known) knownMax += comp[k].max;
+      knownMax += comp[k].max * (comp[k].knownFrac == null ? (comp[k].known ? 1 : 0) : comp[k].knownFrac);
     });
     score = Math.round(score * 10) / 10;
     var coverage = knownMax / totalMax;
-    var coreKnown = comp.cvd.known && comp.crowding.known;
+    var coreKnown = comp.cvd.known && (oi1 != null || oi4 != null); /* 只有资金费不算OI核心证据 */
     if (!coreKnown) vetoes.push('核心证据缺失（CVD背离/OI拥挤至少一项无数据），只记影子');
     if (coverage < 0.75) vetoes.push('证据覆盖率' + Math.round(coverage * 100) + '%<75%，只记影子');
     var reportable = score >= REPORT_THRESHOLD && vetoes.length === 0;
@@ -451,10 +464,19 @@
       checkBreaker(now);
       (results || []).forEach(function (r) {
         if (!r || !r.symbol) return;
-        var dup = signals.some(function (s) {
+        /* v3.30 去重修复：影子记录不得吞掉随后真达标的信号——
+           旧版首轮扫描把候选全记影子后，4h 内即使冲到 80 分也被
+           当重复跳过，永远报不出来。现：影子只挡影子、报告只挡
+           报告；影子后达标照常报告/排队模拟。 */
+        var dupAny = signals.some(function (s) {
           return s.symbol === r.symbol && now - s.at < cfg.dedupeMs;
         });
-        if (dup) { out.skipped.push({ symbol: r.symbol, reason: '4h内已记录（去重，非拉黑）' }); return; }
+        var dupReported = signals.some(function (s) {
+          return s.symbol === r.symbol && s.reportable && now - s.at < cfg.dedupeMs;
+        });
+        if (r.reportable ? dupReported : dupAny) {
+          out.skipped.push({ symbol: r.symbol, reason: '4h内已记录（去重，非拉黑）' }); return;
+        }
         var rec = { symbol: r.symbol, at: now, score: r.score, price: r.price,
           reportable: !!r.reportable, reasons: r.reasons || [], vetoes: r.vetoes || [],
           fundingPct8h: r.fundingPct8h, verdicts: {} };
@@ -574,8 +596,16 @@
       checkVerdicts(priceMap, now);
       return events;
     }
+    /* 价格表键归一化：行情表里是 KPEPE、信号里是 PEPE，不归一化判定永远等不到价（v3.30） */
+    function normPriceMap(priceMap) {
+      if (!priceMap) return null;
+      var out = {};
+      Object.keys(priceMap).forEach(function (k) { out[baseSymbol(k)] = priceMap[k]; });
+      return out;
+    }
     /* 1h/4h/24h 判定：到期用当时价判定方向对错，追加账本防马后炮 */
     function checkVerdicts(priceMap, now) {
+      priceMap = normPriceMap(priceMap);
       now = num(now) || Date.now();
       var added = [];
       signals.forEach(function (s) {
@@ -596,6 +626,7 @@
       return added;
     }
     function stopAll(priceMap, now) {
+      priceMap = normPriceMap(priceMap);
       now = num(now) || Date.now();
       var closedNow = [];
       Object.keys(positions).forEach(function (sym) {
@@ -694,6 +725,9 @@
 
   var api = {
     VERSION: VERSION, REPORT_THRESHOLD: REPORT_THRESHOLD, EXCLUDED: EXCLUDED,
+    MEME_1000: MEME_1000,
+    /* 千倍币价格倍率：kPEPE/1000PEPE 报价是现货 PEPE 的 1000 倍，算基差/冲突须先除倍率 */
+    priceScale: function (s) { return MEME_1000[baseSymbol(s)] ? 1000 : 1; },
     HORIZONS: HORIZONS, DEFAULT_CFG: DEFAULT_CFG,
     baseSymbol: baseSymbol, isExcluded: isExcluded, isAltShortable: isAltShortable,
     normalizedDelta: normalizedDelta, zScore: zScore,

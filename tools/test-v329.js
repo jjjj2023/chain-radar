@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* v3.29 山寨只做空80分：排除主流/80门槛/否决/影子/多币并行模拟/成绩单/哈希链 */
+/* v3.30 山寨只做空80分：排除主流/80门槛/否决/影子/多币并行模拟/成绩单/哈希链 */
 'use strict';
 const assert = require('assert');
 const V = require('../js/v329.js');
@@ -135,4 +135,26 @@ ok(!sim3.isHalted(), '手动恢复模拟');
 const src = require('fs').readFileSync(__dirname + '/../js/v329.js', 'utf8');
 ok(!/blacklist|拉黑名单|连亏暂停逻辑：.*enabled/.test(src.replace('无拉黑、无连亏暂停', '')),
   '无拉黑/连亏暂停美化逻辑');
+
+/* v3.30 自查修复回归 */
+ok(V.baseSymbol('KAVA') === 'KAVA' && V.baseSymbol('KMNO') === 'KMNO', 'v3.30 KAVA/KMNO不误剥');
+ok(V.baseSymbol('KPEPE') === 'PEPE' && V.baseSymbol('1000PEPE') === 'PEPE', 'v3.30 千倍币仍归一化');
+ok(V.isExcluded('KBTC'), 'v3.30 KBTC包装币排除');
+ok(V.priceScale('PEPE') === 1000 && V.priceScale('DOGE') === 1, 'v3.30 千倍币价格倍率');
+const sim4 = V.createMultiSim({}, null);
+sim4.ingest([{ symbol: 'DOGE', price: 0.2, score: 60, reportable: false, reasons: [], vetoes: [] }], t0);
+const ing4 = sim4.ingest([{ symbol: 'DOGE', price: 0.2, score: 85, reportable: true, reasons: [], vetoes: [] }], t0 + 600000);
+ok(ing4.reported.length === 1 && ing4.queued.length === 1, 'v3.30 影子后达标照常报告排队（不被去重吞）');
+ok(sim4.ingest([{ symbol: 'DOGE', price: 0.2, score: 86, reportable: true, reasons: [], vetoes: [] }], t0 + 1200000).skipped.length === 1,
+  'v3.30 报告信号4h内仍去重');
+const sim5 = V.createMultiSim({}, null);
+sim5.ingest([{ symbol: 'PEPE', price: 0.01, score: 85, reportable: true, reasons: [], vetoes: [] }], t0);
+sim5.onPrices({ KPEPE: 0.009 }, t0 + 3600000);
+ok(sim5.scorecard().verdicts['1h'].total === 1, 'v3.30 KPEPE价格键判定不丢');
+const partial = V.scoreShort({ symbol: 'DOGE', price: 0.2, spotDeltaNorm: -0.3, perpDeltaNorm: 0.4,
+  fundingPct8h: 0.1, basisPct: 0.4, spreadBps: 3, change4hPct: 25, spotFollowRatio: 0, volume24hUsd: 1e9 });
+ok(partial.coverage < 0.75 && !partial.reportable, 'v3.30 子输入缺失覆盖率按比例计 coverage=' + partial.coverage);
+const appSrc = require('fs').readFileSync(__dirname + '/../js/app.js', 'utf8');
+ok(appSrc.includes('v329SpotPair(sym)') && appSrc.includes('priceScale(sym)'), 'v3.30 现货对与基差倍率接线');
+
 console.log('\ntest-v329 PASS', n, '项');
