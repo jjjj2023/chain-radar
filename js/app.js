@@ -1080,6 +1080,17 @@ function applyChart(i) {
     inst.setData(d.candles || [], (i === 0 ? filteredMarkers().concat(aiMk, liveMk)
       : subMk.concat((state.subSymbols[i-1] === state.symbol) ? filteredMarkers() : [])).concat(alertMk)); } catch (e) {}
   try { if (inst.setIndicators) inst.setIndicators(state.indicators.slice()); } catch (e) {}
+  try { /* v3.50 猎杀区带：每张图按自身K线算，缓存供信号卡/Amani/模拟用 */
+    var hSym = i === 0 ? state.mainSymbol : state.subSymbols[i - 1];
+    var hT = state.tickers[hSym] || {};
+    var hz = window.CRHunting ? CRHunting.compute(d.candles || [],
+      { price: hT.price, funding: hT.funding }) : null;
+    if (hz) { hz.symbol = hSym;
+      hz.comp = CRHunting.composite(d.candles || [], { hunt: hz, funding: hT.funding,
+        trendScore: hT.aiScore != null ? hT.aiScore : (hT.change || 0) * 4 });
+      huntCache[hSym] = { at: Date.now(), z: hz }; }
+    if (inst.setHuntingZones) inst.setHuntingZones(hz);
+  } catch (e) {}
   try { if (inst.setMarkerFilter) inst.setMarkerFilter(state.markerFilter); } catch (e) {}
   if (i === 0) $('markerCnt').textContent = state.markerFilter === 'off' ? '' :
     '标记 ' + filteredMarkers().length + (state.markerLimit ? '/' + state.markerLimit : '（不限）');
@@ -2678,7 +2689,21 @@ window.autoStartAutoSim = autoStartAutoSim;
 function autoSimTick() {
   autoSimStopCheck(); /* 进单前先结算过期/超止损持仓 */
   if (!autoSim.config().enabled || !state.tickerList.length) return;
-  var events = autoSim.tick(state.tickerList, Date.now(), { regime: marketRegime().key });
+  var simList = state.tickerList.filter(function (t) {
+    var hz2 = huntCache[t.symbol] && huntCache[t.symbol].z;
+    if (hz2 && hz2.comp && hz2.comp.score < 55) return false; /* 综合强度未达标弃权 */
+    if (hz2 && hz2.tooClose) { /* 猎杀区太近：本轮弃权并记录，不改策略阈值 */
+      if (!autoSimTick._huntLog) autoSimTick._huntLog = {};
+      if (Date.now() - (autoSimTick._huntLog[t.symbol] || 0) > 1800000) {
+        autoSimTick._huntLog[t.symbol] = Date.now();
+        try { pushAlert('[自动模拟弃权] ' + t.symbol + ' 猎杀区太近（' + hz2.nearest.name +
+          ' ' + hz2.nearest.distPct.toFixed(2) + '%），本轮不进单', t.symbol); } catch (e) {}
+      }
+      return false;
+    }
+    return true;
+  });
+  var events = autoSim.tick(simList, Date.now(), { regime: marketRegime().key });
   events.forEach(function (e) {
     if (e.type === 'open') toast('自动模拟开仓 ' + e.position.symbol + ' ' + e.position.direction + ' 强度' + e.position.strength);
     else if (e.type === 'close') toast('自动模拟平仓 ' + e.trade.symbol + ' 盈亏 ' + fmtUsd(e.trade.pnl) + '（' + e.trade.reason + '）');
@@ -3375,6 +3400,125 @@ function gotoSymbolChart(sym) {
   if (isMobile()) setMobileTab('chart'); else setView('terminal');
 }
 var signalBannerTimer = null;
+
+/* ═══ v3.50 全市场猎杀区榜：共用K线缓存/请求合并，错峰扫描不打风暴 ═══ */
+var huntCache = {}, huntRowsCache = null, huntScanning = false;
+function huntFmtZone(z, sign) {
+  if (!z) return '<span class="muted">无明显区</span>';
+  return sign + z.distPct.toFixed(2) + '% 强度' + z.strength +
+    (z.confirm ? ' ' + z.confirm : z.broke ? ' 已突破' : z.swept ? ' 已扫' : '') +
+    (z.tooClose && !z.broke ? ' ⚠太近' : '');
+}
+function renderHuntRows() {
+  var box = $('huntRows'); if (!box) return;
+  if (!huntRowsCache || !huntRowsCache.length) {
+    box.innerHTML = '<p class="muted small">暂无结果：行情数据未就绪或网络受限，稍后点刷新（中文降级，不编造）。</p>'; return;
+  }
+  var noteEl = document.querySelector('.hunt-note'); if (noteEl) noteEl.textContent = '上方红带=空头猎杀区，下方绿带=多头猎杀区。综合强度=猎杀区+费率+插针+趋势证据分（非胜率）。点一行加入多图。' + huntScorecardText();
+  var mode = ($('huntSort') && $('huntSort').value) || 'rank';
+  var rows = CRHunting.rankRows(huntRowsCache, mode).slice(0, 60);
+  box.innerHTML = rows.map(function (r) {
+    return '<button class="hunt-row" data-huntsym="' + esc(r.symbol) + '" title="点一行加入多图K线">' +
+      '<b>' + esc(r.symbol) + '</b>' +
+      '<span class="hunt-up">空猎 ' + huntFmtZone(r.upper, '+') + '</span>' +
+      '<span class="hunt-dn">多猎 ' + huntFmtZone(r.lower, '-') + '</span>' +
+      '<span class="hunt-risk" title="AI综合强度(证据分非胜率)/风险/拥挤">综合' +
+      (r.comp ? r.comp.score + ' ' + r.comp.dir : '--') + '<br>风险' + r.risk + '<br><span class="muted small">' +
+      esc(r.crowd) + (r.funding != null ? ' ' + (r.funding * 100).toFixed(3) + '%' : '') + '</span></span></button>';
+  }).join('');
+  box.querySelectorAll('[data-huntsym]').forEach(function (b) {
+    b.onclick = function () {
+      var sym = b.dataset.huntsym;
+      if (cellSymbols().indexOf(sym) >= 0) { toast(sym + ' 已在多图里'); return; }
+      if (addChartSymbol(sym, state.period)) toast(sym + ' 已加入多图，看图上红绿猎杀带');
+      else quickOpenSymbol(sym);
+    };
+  });
+}
+
+function huntLogEvent(sym, z, comp) { /* 猎杀确认日志防马后炮：1h/4h/24h到期判定 */
+  try {
+    var key = 'chainradar.huntlog.v1';
+    var log = JSON.parse(localStorage.getItem(key) || '[]');
+    var now = Date.now();
+    log.forEach(function (e) { /* 到期判定：用当前价方向收益 */
+      if (e.judged) return;
+      var t = state.tickers[e.symbol]; if (!t || !t.price) return;
+      [['h1', 3600e3], ['h4', 4 * 3600e3], ['h24', 24 * 3600e3]].forEach(function (w) {
+        if (now - e.at >= w[1] && e[w[0]] == null)
+          e[w[0]] = +(((t.price - e.price) / e.price * 100) * (e.dir === '做空' ? -1 : 1)).toFixed(2);
+      });
+      if (e.h24 != null) e.judged = true;
+    });
+    var confirm = (z.upper && z.upper.confirm) || (z.lower && z.lower.confirm);
+    if (confirm && comp && comp.dir !== '弃权') {
+      var dup = log.some(function (e) { return e.symbol === sym && e.confirm === confirm && now - e.at < 4 * 3600e3; });
+      if (!dup) log.push({ at: now, symbol: sym, confirm: confirm, dir: comp.dir,
+        score: comp.score, price: z.price, h1: null, h4: null, h24: null });
+    }
+    if (log.length > 300) log = log.slice(-300);
+    localStorage.setItem(key, JSON.stringify(log));
+  } catch (e) {}
+}
+function huntScorecardText() {
+  try {
+    var log = JSON.parse(localStorage.getItem('chainradar.huntlog.v1') || '[]');
+    var done = log.filter(function (e) { return e.h24 != null; });
+    if (done.length < 20) return '猎杀综合强度成绩单：已判定 ' + done.length +
+      ' 笔（样本不足20，不下结论），日志共 ' + log.length + ' 条，1h/4h/24h自动判定。';
+    function band(lo, hi) { var a = done.filter(function (e) { return e.score >= lo && e.score < hi; });
+      return a.length ? Math.round(a.filter(function (e) { return e.h24 > 0; }).length / a.length * 100) + '%(' + a.length + '笔)' : '无样本'; }
+    return '猎杀综合强度24h胜率分层：55-69 ' + band(55, 70) + '，70-84 ' + band(70, 85) + '，85+ ' + band(85, 101) + '。';
+  } catch (e) { return ''; }
+}
+async function scanHuntingBoard() {
+  if (huntScanning || !window.CRHunting) return;
+  huntScanning = true;
+  var box = $('huntRows');
+  var list = (state.tickerList || []).slice()
+    .sort(function (a, b) { return (b.volume || b.quoteVolume || 0) - (a.volume || a.quoteVolume || 0); })
+    .slice(0, 60);
+  if (!list.length) { huntScanning = false; renderHuntRows(); return; }
+  if (box) box.innerHTML = '<p class="muted small">正在扫描 ' + list.length + ' 个币的猎杀区（共用缓存、错峰请求）…</p>';
+  var rows = [], idx = 0;
+  async function worker() {
+    while (idx < list.length) {
+      var t = list[idx++], sym = t.symbol, ck = sym + '|1h', cc = chartCache[ck], raw;
+      if (cc && Date.now() - cc.at < 300000) raw = cc.raw;
+      else {
+        if (!chartInflight[ck]) chartInflight[ck] = safe(function () {
+          return API.getKlines(sym, '1h', 200, {}); }, null)
+          .then(function (r) { delete chartInflight[ck];
+            if (r) chartCache[ck] = { at: Date.now(), raw: r }; return r; });
+        raw = await chartInflight[ck];
+      }
+      var cs = normCandles(raw);
+      var z = cs.length ? CRHunting.compute(cs, { price: t.price, funding: t.funding }) : null;
+      if (z) { z.symbol = sym; z.funding = t.funding; z.oi = t.oi;
+        z.comp = CRHunting.composite(cs, { hunt: z, funding: t.funding,
+          trendScore: t.aiScore != null ? t.aiScore : (t.change || 0) * 4 });
+        huntLogEvent(sym, z, z.comp);
+        huntCache[sym] = { at: Date.now(), z: z }; rows.push(z); }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  huntRowsCache = rows; huntScanning = false; renderHuntRows();
+  toast('猎杀区榜扫描完成：' + rows.length + '/' + list.length + ' 个币（估算口径）');
+}
+function bindHuntBoard() {
+  var btn = $('btnHuntBoard'); if (!btn || btn._bound) return; btn._bound = true;
+  btn.onclick = function () {
+    var bd = $('huntBoard'); bd.hidden = !bd.hidden;
+    if (!bd.hidden && !huntRowsCache) scanHuntingBoard();
+    else if (!bd.hidden) renderHuntRows();
+  };
+  $('huntClose').onclick = function () { $('huntBoard').hidden = true; };
+  $('huntRefresh').onclick = scanHuntingBoard;
+  $('huntSort').onchange = renderHuntRows;
+}
+window.scanHuntingBoard = scanHuntingBoard;
+window.CRHuntDebug = { state: function () { return state; }, cache: function () { return chartCache; }, apply: applyChart, hunt: function () { return huntCache; } };
+
 function showSignalAlert(a, isTest) {
   var cfg = signalAlerter ? signalAlerter.config() : {};
   /* 全行情信号提醒：币种+方向+强度+价格，点击跳K线；震动按强度分级可关 */
@@ -3383,6 +3527,17 @@ function showSignalAlert(a, isTest) {
   var title = a.type === 'anomaly' ? a.symbol + ' 异动提醒' + (px != null ? ' · ' + fmtPrice(px) : '')
     : a.symbol + ' ' + a.direction + '信号 强度' + a.strength + (px != null ? ' · 价格 ' + fmtPrice(px) : '');
   var body = dateTimeStr(a.time) + ' · ' + a.basis + ' · 点开加入多图K线';
+  try { var hz1 = huntCache[a.symbol] && huntCache[a.symbol].z;
+    if (hz1 && hz1.tooClose) body += ' · ⚠猎杀区太近·风险高（' + hz1.nearest.name + ' ' +
+      hz1.nearest.distPct.toFixed(2) + '%）：' + hz1.waitText;
+    else if (hz1 && hz1.nearest) body += ' · 最近猎杀区 ' + hz1.nearest.name + ' ' +
+      hz1.nearest.distPct.toFixed(2) + '% 强度' + hz1.nearest.strength;
+    var comp1 = hz1 && hz1.comp;
+    if (comp1) body += ' · AI综合强度' + comp1.score + ' ' + comp1.dir + '（证据分非胜率）分项：' +
+      comp1.parts.map(function (pt) { return pt.name + (pt.dir === 'long' ? '多+' : pt.dir === 'short' ? '空+' : '') + pt.pts; }).join(' ') +
+      (comp1.conflicts.length ? ' 冲突：' + comp1.conflicts.join('；') : '') +
+      ' 触发：' + comp1.trigger + (comp1.invalidation ? ' 失效位' + fmtPrice(comp1.invalidation) : '');
+  } catch (e) {}
   if (!isTest) pushAlert('[' + (a.type === 'anomaly' ? '全行情异动' : '做多做空提醒') + '] ' + title + '：' + a.basis, a.symbol);
   if (cfg.banner !== false || isTest) {
     /* v3.50 信号提醒改右侧小卡堆叠：一行币种/方向/强度/价格，详情折叠，
@@ -4499,6 +4654,16 @@ function currentAIContext() {
 }
 function explainCurrentChart(q) {
   var base = window.CRAnalysis.explainChartContext(currentAIContext(), q || '解读当前K线图和币种');
+  try { var hz0 = huntCache[state.symbol] && huntCache[state.symbol].z;
+    if (hz0) base += '\n猎杀区（' + hz0.source + '）：' +
+      (hz0.upper ? '上方空头猎杀区 +' + hz0.upper.distPct.toFixed(2) + '% 强度' + hz0.upper.strength + '（' + hz0.upper.labels.join('/') + '）' : '上方无明显猎杀区') + '；' +
+      (hz0.lower ? '下方多头猎杀区 -' + hz0.lower.distPct.toFixed(2) + '% 强度' + hz0.lower.strength + '（' + hz0.lower.labels.join('/') + '）' : '下方无明显猎杀区') +
+      '。' + hz0.waitText + '。刺穿收盘收回才算猎杀确认，真突破站稳不算。' +
+      (hz0.comp ? '\nAI综合强度 ' + hz0.comp.score + ' ' + hz0.comp.dir + '（证据分非胜率）分项：' +
+        hz0.comp.parts.map(function (pt) { return pt.name + ' ' + pt.note + ' +' + pt.pts; }).join('；') +
+        (hz0.comp.conflicts.length ? '。冲突降分：' + hz0.comp.conflicts.join('；') : '') +
+        '。触发：' + hz0.comp.trigger + (hz0.comp.invalidation ? '，失效位 ' + fmtPrice(hz0.comp.invalidation) : '') + '。' : '');
+  } catch (e) {}
   try { if (window.SmartPro) { var fi2 = SmartPro.interpretFunds(proFundInput());
     if (fi2 && fi2.conclusion) base += '\n资金面：' + fi2.conclusion; } } catch (e) {}
   try { if (window.SmartValue && state.smartActivity) {
@@ -7562,6 +7727,7 @@ function initAutoUpdate() {
 }
 
 function init() {
+  try { bindHuntBoard(); } catch (e) {}
   window.__crBooted = true; var _br = document.getElementById('crBootRetry'); if (_br) _br.remove();
   if (window.CRFeedback) CRFeedback.installCrashPrompt(showCrashFeedback);
   applyColors(); applyTheme(); initLayoutUI(); bindEvents(); initComboFilter(); initTip(); initAutoUpdate(); autoStartAutoSim();

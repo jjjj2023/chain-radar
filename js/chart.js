@@ -852,7 +852,7 @@
     var flash = null; // {dir:1|-1, until:ms} 涨跌闪烁
     var lastTickPrice = null;
     var markerFilter = { mode: 'all' };
-    var liqLevels = [], wallLevels = [];
+    var liqLevels = [], wallLevels = [], huntingZones = null; /* v3.50 猎杀区热力带 */
     var indCache = null;           // 指标缓存, 数据变更时失效, 按需计算
     var view = { start: 0, count: 0, initialized: false };
     var W = 0, H = 0, lastDpr = 0;
@@ -1243,7 +1243,7 @@
       clipPlot(pricePane);
 
       /* 清算热力带 (K线之下): 颜色分多空, 透明度/厚度按金额对数归一 */
-      drawLiquidationHeat(pricePane);
+      drawLiquidationHeat(pricePane); drawHuntingZones(pricePane);
       /* 大单墙价位线 (K线之下, 标签在 K线之上补画) */
       var wallLabels = drawWalls(pricePane, false);
 
@@ -1393,6 +1393,38 @@
       lastRender = { i0: i0, i1: i1 };
     }
 
+
+    /* ----- v3.50 猎杀区热力带：上方红带空头猎杀/下方绿带多头猎杀，
+       深浅=估算强度，向右延伸，扫过变暗标已扫，刺穿收回标猎杀确认 ----- */
+    function drawHuntingZones(pane) {
+      if (!huntingZones) return;
+      var L = layout;
+      [huntingZones.upper, huntingZones.lower].forEach(function (z) {
+        if (!z || z.hi < L.pMin || z.lo > L.pMax) return;
+        var y1 = yOfPrice(Math.min(z.hi, L.pMax)), y2 = yOfPrice(Math.max(z.lo, L.pMin));
+        var rgb = z.side === 'upper' ? '255,70,70' : '40,220,140';
+        var a = (z.swept ? 0.05 : 0.08) + (z.strength / 100) * (z.swept ? 0.08 : 0.22);
+        var grad = ctx.createLinearGradient(L.left, 0, L.left + L.plotW, 0);
+        grad.addColorStop(0, 'rgba(' + rgb + ',' + (a * 0.45).toFixed(3) + ')');
+        grad.addColorStop(1, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+        ctx.fillStyle = grad;
+        ctx.fillRect(L.left, Math.min(y1, y2), L.plotW, Math.max(4, Math.abs(y2 - y1)));
+        ctx.fillStyle = 'rgba(' + rgb + ',0.75)';
+        ctx.fillRect(L.left, yOfPrice(z.center) - 0.5, L.plotW, 1);
+        var text = (z.side === 'upper' ? '空头猎杀区 +' : '多头猎杀区 -') +
+          z.distPct.toFixed(2) + '% 强度' + z.strength +
+          (z.confirm ? ' · ' + z.confirm + '确认' : z.broke ? ' · 已突破' : z.swept ? ' · 已扫' : '') +
+          (z.tooClose && !z.broke ? ' · 太近风险高' : '');
+        ctx.font = 'bold 10px ' + FONT.slice(FONT.indexOf(' ') + 1);
+        var tw = ctx.measureText(text).width + 10;
+        var ly = Math.max(pane.y + 58, Math.min(pane.y + pane.h - 12, yOfPrice(z.center)));
+        ctx.fillStyle = z.side === 'upper' ? 'rgba(120,20,20,0.88)' : 'rgba(8,90,55,0.88)';
+        ctx.fillRect(L.left + L.plotW - tw - 4, ly - 8, tw, 16);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, L.left + L.plotW - tw + 1, ly);
+        ctx.font = FONT;
+      });
+    }
     /* ----- 清算热力带 ----- */
     function drawLiquidationHeat(pane) {
       if (!liqLevels.length) return;
@@ -2716,6 +2748,7 @@
         catch (e) { liqLevels = []; }
         levelsVersion++; requestDraw();
       },
+      setHuntingZones: function (z) { huntingZones = z || null; requestDraw(); },
       setWallLevels: function (levels) {
         try { wallLevels = normalizeLevels(levels, 'wall'); }
         catch (e) { wallLevels = []; }

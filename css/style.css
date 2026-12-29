@@ -1295,3 +1295,12 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 #undoBar{left:auto;right:14px;transform:none;bottom:120px}
 @media (max-width:768px){#sideStack{top:96px;right:8px;width:min(250px,76vw)}}
 @media (max-width:768px){#sideStack{top:auto;bottom:150px}}
+
+/* v3.50 猎杀区榜 */
+.hunt-btn{background:#7a1d1d;color:#ffd7d7;border:1px solid #c0392b;font-weight:700;white-space:nowrap}
+.hunt-board{border:1px solid #c0392b;border-radius:10px;padding:8px;margin:6px;background:rgba(60,10,10,.35)}
+.hunt-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hunt-rows{max-height:46vh;overflow:auto}
+.hunt-row{display:grid;grid-template-columns:52px 1fr 1fr 46px;font-size:11px;line-height:1.35;gap:6px;width:100%;text-align:left;padding:7px 6px;border:0;border-bottom:1px solid rgba(255,255,255,.08);background:transparent;color:inherit;cursor:pointer;min-height:38px}
+.hunt-row:hover{background:rgba(255,255,255,.06)}
+.hunt-up{color:#ff7b7b}.hunt-dn{color:#4be3a5}.hunt-risk{font-weight:800}

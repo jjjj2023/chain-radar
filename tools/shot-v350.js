@@ -258,6 +258,20 @@ async function main() {
           seq.push('capRight='+(cap?Math.round(window.innerWidth-cap.getBoundingClientRect().right):-1));
           var wrap=document.getElementById('chartWrap'); if(wrap) wrap.scrollIntoView();
           return before+' '+seq.join(' '); })()`],
+        ['hunting', `(function(){ function mk(base,seed){var s=seed,p=base,out=[];for(var i=0;i<220;i++){s=(s*1103515245+12345)%2147483648;var r=s/2147483648-0.485;p*=1+r*0.012;out.push({time:Date.now()-(220-i)*3600e3,open:p,high:p*1.005,low:p*0.995,close:p*1.001,volume:1000+(s%5000)});}return out;}
+          var D=window.CRHuntDebug, st=D.state();
+          var syms=['BTC','ETH','SOL','MAGMA','FOG','DOGE','XRP','PEPE'];
+          st.tickerList=syms.map(function(sym,i){var cs=mk(100+i*37,42+i*99);D.cache()[sym+'|1h']={at:Date.now(),raw:cs};
+            return {symbol:sym,price:cs[219].close,change:1.2,volume:1e8-i*1e7,funding:i%3?0.0008:-0.0007,oi:1e6};});
+          syms.forEach(function(sym){st.tickers[sym]=st.tickerList.filter(function(t){return t.symbol===sym;})[0];});
+          for(var i=0;i<6;i++){var sym=i===0?st.mainSymbol:st.subSymbols[i-1];var cc=D.cache()[sym+'|1h']||D.cache()['BTC|1h'];
+            st.chartData[i]={candles:cc.raw};D.apply(i);}
+          document.querySelectorAll('.chart-state').forEach(function(e){e.classList.remove('show');e.innerHTML='';});var bd=document.getElementById('huntBoard');var btn=document.getElementById('btnHuntBoard');
+          if(btn)btn.click();
+          if(window.showSignalAlert)window.showSignalAlert({symbol:'ETH',direction:'做空',strength:88,price:1581.8,time:Date.now(),basis:'综合猎杀区+费率+插针'},true);
+          var more=document.querySelector('.sb-card:last-child .sb-more'); if(more)more.click();
+          var sub=document.querySelector('.sb-card:last-child .sb-sub');
+          return 'sbDetail='+(sub?sub.innerText.replace(/\s+/g,' ').slice(0,120):'NONE')+' huntBtn='+!!btn+' boardHidden='+(bd?bd.hidden:'NONE')+' huntCached='+Object.keys(D.hunt()).length; })()`],
       ];
       for (const [name, expr] of scenarios) {
         const rr = await S('Runtime.evaluate', { expression: expr, returnByValue: true });

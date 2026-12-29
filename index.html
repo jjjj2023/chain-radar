@@ -115,6 +115,7 @@ button,input,select,textarea{font:inherit}
           <button data-seg="all">全部行情</button>
         </div>
         <select id="leftSort" aria-label="自选排序" title="排序"><option value="watch">自选序</option><option value="change">涨跌幅</option><option value="volume">成交额</option><option value="name">名称</option><option value="long">AI做多强度</option><option value="short">AI做空强度</option><option value="gainers">涨幅榜</option><option value="losers">跌幅榜</option><option value="price">价格</option><option value="funding">资金费率</option><option value="oi">持仓量OI</option><option value="amplitude">振幅</option></select>
+        <button class="btn sm hunt-btn" id="btnHuntBoard" title="全市场猎杀区榜：上方空头/下方多头猎杀带距离与风险">🎯猎杀区榜</button>
         <button class="icon-btn sm" id="btnAddSymbol" title="添加币种"><svg class="ic"><use href="#i-plus"/></svg></button>
       </div>
       <div class="left-search">
@@ -132,6 +133,13 @@ button,input,select,textarea{font:inherit}
         <label class="cf-watch"><input id="cfWatch" type="checkbox">仅自选</label>
         <button class="btn sm" id="cfClear" title="清除全部筛选条件">清除</button>
         <span class="muted small" id="comboCount"></span>
+      </div>
+      <div id="huntBoard" class="hunt-board" hidden>
+        <div class="hunt-head"><b>🎯 猎杀区榜</b><span class="muted small">全市场扫描·估算相对强度</span>
+        <select id="huntSort" title="排序"><option value="rank">强度×距离</option><option value="dist">距离最近</option><option value="risk">风险最高</option></select>
+        <button class="btn sm" id="huntRefresh">刷新</button><button class="btn sm ghost" id="huntClose">关闭</button></div>
+        <div class="hunt-note muted small">上方红带=空头猎杀区（空单止损/清算扎堆），下方绿带=多头猎杀区。摆动位+等高低+整数关口+杠杆分桶估算，非真实爆仓地图。点一行加入多图。</div>
+        <div id="huntRows" class="hunt-rows"><p class="muted small">点「刷新」扫描全市场…</p></div>
       </div>
       <div class="list-cols"><span>币种 / 24h量</span><span class="r">最新价</span><span class="r">24h%</span><button class="ai-hide" id="btnHideNeutral" title="隐藏中性币种，只看多空明确的">隐藏中性</button><span></span></div>
       <div class="scroll" id="symbolList"></div>
@@ -688,6 +696,7 @@ setInterval(function(){
 <script src="js/ws.js"></script>
 <script src="js/data.js"></script>
 <script src="js/chart.js"></script>
+<script src="js/hunting.js"></script>
 <script src="js/smart.js"></script>
 <script src="js/autocopy.js"></script>
 <script src="js/ordertools.js"></script>
