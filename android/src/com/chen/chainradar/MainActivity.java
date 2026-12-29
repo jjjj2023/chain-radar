@@ -565,6 +565,19 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** v3.47 notify(title, body, symbol)：点通知带币种深链回 App，
+         *  网页层把提醒币加入多图K线版块。 */
+        @JavascriptInterface
+        public void notify(final String title, final String body, final String symbol) {
+            boolean posted = Notifications.showAlert(MainActivity.this, title, body, symbol, null);
+            if (!posted) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() { requestNotificationPermissionIfNeeded(); }
+                });
+            }
+        }
+
         @JavascriptInterface
         public void showNotification(String title, String body) {
             notify(title, body);

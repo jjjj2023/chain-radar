@@ -5,7 +5,7 @@
  * 时查 GitHub Issues，修复后随新版本更新。Node 可 require 做单测。 */
 (function (global) {
   'use strict';
-  var VERSION = '3.46';
+  var VERSION = '3.47';
   var ISSUE_NEW = 'https://github.com/jjjj2023/chain-radar/issues/new';
   var TG_GROUP = 'https://t.me/lianshangleida';
   var MAX_ISSUE_BODY = 3200;   /* URL 预填长度上限，超了截断并注明 */

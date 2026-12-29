@@ -16,7 +16,7 @@
  * Node 可 require 纯函数（buildModel/cardsHTML）做单测，无 DOM 时不报错。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.46';
+  var VERSION = '3.47';
   var LEDGER_KEY = 'chainradar.decision.ledger.v1';
   var LEDGER_BACKUP_KEY = 'chainradar.decision.ledger.v1.corrupt-backup';
   var AUTOSIM_KEY = 'chainradar.autosim.v1';
