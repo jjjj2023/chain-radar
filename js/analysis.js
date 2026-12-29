@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.45';
+  var VERSION = '3.46';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -870,8 +870,17 @@
           var t0 = Date.now();
           return origFetch.apply(this, arguments).then(function (res) {
             var dt = Date.now() - t0;
-            if (res && !res.ok) store.record({ kind: 'api', module: '网络',
-              message: '接口失败 HTTP ' + res.status + '：' + safeUrl });
+            if (res && !res.ok) {
+              /* v3.46：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
+              if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
+                res.clone().json().then(function (j) {
+                  if (Number(j && j.code) !== -1121) store.record({ kind: 'api', module: '网络',
+                    message: '接口失败 HTTP ' + res.status + '：' + safeUrl });
+                }).catch(function () { store.record({ kind: 'api', module: '网络',
+                  message: '接口失败 HTTP ' + res.status + '：' + safeUrl }); });
+              } else store.record({ kind: 'api', module: '网络',
+                message: '接口失败 HTTP ' + res.status + '：' + safeUrl });
+            }
             else if (dt >= 15000) store.record({ kind: 'api', module: '网络', severity: '一般',
               message: '接口响应慢 ' + Math.round(dt / 1000) + 's：' + safeUrl });
             return res;

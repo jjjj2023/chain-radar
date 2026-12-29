@@ -584,7 +584,7 @@
         label: rows.length ? '基于 ' + rows.length + ' 个合约行情' : '暂无行情数据' } };
   }
 
-  var api = { version: '3.45', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
+  var api = { version: '3.46', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
     marketTable: marketTable, normalizeMarketRow: normalizeMarketRow,
     smartMoneyEvidence: smartMoneyEvidence, tokenSafety: tokenSafety,
     narrativeHeat: narrativeHeat, NARRATIVES: NARRATIVES,

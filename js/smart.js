@@ -34,7 +34,7 @@ var AI_KEY = 'chainradar.aiConfig.v1';
 var PROACTIVE_KEY = 'chainradar.proactiveSeen.v1';
 var LEADERBOARD_CACHE_MS = 5 * 60e3;
   var LEADERBOARD_STORE_KEY = 'chainradar.leaderboardPool.v2';
-var FILLS_CACHE_MS = 120e3; /* v3.21 成交缓存120秒降请求量 */
+var FILLS_CACHE_MS = 240e3; /* v3.46 成交缓存240秒（原120秒）降HL 429；界面标缓存年龄 */
 var STATE_CACHE_MS = 60e3;
 var ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 var DISCLAIMER = '规则/统计模型基于公开真实数据计算，仅供参考，非投资建议，不保证预测准确。';
@@ -292,8 +292,15 @@ function (e) { delete _piInflight[_key]; throw e; });
 _piInflight[_key] = _p;
 return _p;
 }
+var _fillsSlotAt = 0, _fillsSlotChain = Promise.resolve();
+function fillsSlot() { /* v3.46 HL fills 140ms匀速槽：多地址排队匀速发，防429突发 */
+return _fillsSlotChain = _fillsSlotChain.then(function () {
+var wait = Math.max(0, _fillsSlotAt + 140 - Date.now());
+return new Promise(function (res) { setTimeout(res, wait); }).then(function () { _fillsSlotAt = Date.now(); });
+}); }
 function postInfoRaw(body, timeoutMs) {
-return fetchWithTimeout(INFO_URL, {
+var _gate = (body && /^userFills/.test(body.type || '')) ? fillsSlot() : Promise.resolve();
+return _gate.then(function () { return fetchWithTimeout(INFO_URL, {
 method: 'POST', headers: { 'Content-Type': 'application/json'}, body: JSON.stringify(body)
 }, timeoutMs || 20000).then(function (res) {
 if (!res.ok) {
@@ -308,7 +315,7 @@ return res.json();
 }).catch(function (err) {
 if (err && err.message && /[\u4e00-\u9fff]/.test(err.message)) throw err;
 throw new Error('数据解析失败，请稍后重试');
-});
+}); });
 }
 function attempt(p) {
 return p.then(function (d) { return { ok: true, data: d};},

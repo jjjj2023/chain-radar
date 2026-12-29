@@ -70,6 +70,22 @@ public class MainActivity extends Activity {
     private long lastBackPressMs = 0L;
     private boolean notifiedPermissionHintShown = false;
     private volatile boolean keepScreenOnEnabled = false;
+    private ModelStore modelStore;
+    private ModelStore models() {
+        if (modelStore == null) {
+            modelStore = new ModelStore(this, new ModelStore.Progress() {
+                @Override public void onProgress(final org.json.JSONObject p) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            if (webView != null) webView.evaluateJavascript(
+                                "window.__crModelProgress&&window.__crModelProgress(" + p.toString() + ")", null);
+                        }
+                    });
+                }
+            });
+        }
+        return modelStore;
+    }
     private String pendingDeepLinkSymbol;
     private String pendingDeepLinkAddress;
     private boolean pageLoaded = false;
@@ -242,7 +258,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         String ua = s.getUserAgentString();
         if (ua != null && !ua.contains("ChainRadar")) {
-            s.setUserAgentString(ua + " ChainRadar/3.23 Android");
+            s.setUserAgentString(ua + " ChainRadar/3.40 Android");
         }
 
         CookieManager.getInstance().setAcceptCookie(true);
@@ -699,6 +715,19 @@ public class MainActivity extends Activity {
         }
 
         /** ChainRadarNative.requestNotificationPermission() — settings UI. */
+        /** v3.40 App版模型：下载到手机存储，下完回调自动加载启用。 */
+        @JavascriptInterface
+        public String modelScan() { return models().scan().toString(); }
+
+        @JavascriptInterface
+        public void modelDownload(String json) {
+            try { models().enqueue(new org.json.JSONObject(json)); }
+            catch (Exception e) { Toast.makeText(MainActivity.this, "模型下载启动失败：" + e.getMessage(), Toast.LENGTH_LONG).show(); }
+        }
+
+        @JavascriptInterface
+        public void modelCancel() { models().cancel(); }
+
         @JavascriptInterface
         public void requestNotificationPermission() {
             runOnUiThread(new Runnable() {
