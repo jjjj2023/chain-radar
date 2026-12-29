@@ -205,7 +205,7 @@ var monitorTimer = null, monitoring = false, checkInFlight = null, lastMonitorEr
 var splitTimers = {}; // jobId -> timer handle（不持久化）
 
 function persist() {
-  if (S.logs.length > 300) S.logs = S.logs.slice(0, 300); /* v3.49 */
+  if (S.logs.length > 300) S.logs = S.logs.slice(0, 300); /* v3.50 */
   if (S.history.length > 800) S.history = S.history.slice(-800);
   if (S.newListing.events.length > 200) S.newListing.events = S.newListing.events.slice(0, 200);
   save(LS, S);

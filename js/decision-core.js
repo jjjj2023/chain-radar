@@ -754,7 +754,7 @@
   }
   function verifyLedger(entries) {
     var list = arr(entries), prev = GENESIS_HASH, baseSeq = 0;
-    /* v3.49 检查点轮转：首条 CHECKPOINT 锚定被截断旧账本的链头哈希，
+    /* v3.50 检查点轮转：首条 CHECKPOINT 锚定被截断旧账本的链头哈希，
        seq 从检查点继续，截断后仍可验链、防马后炮不失效 */
     if (list.length && list[0] && list[0].type === 'CHECKPOINT' && list[0].payload &&
         list[0].payload.droppedHead === list[0].prevHash) {
@@ -793,7 +793,7 @@
         return entry;
       },
       entries: function () { return Object.freeze(store.slice()); },
-      /* v3.49 轮转：只留最近 maxEntries 条，旧条目折叠成一条 CHECKPOINT 锚定链头 */
+      /* v3.50 轮转：只留最近 maxEntries 条，旧条目折叠成一条 CHECKPOINT 锚定链头 */
       rotate: function (maxEntries) {
         var keep = Math.max(50, maxEntries || 1000);
         if (store.length <= keep) return 0;
@@ -802,7 +802,7 @@
         var cp = {
           seq: lastDropped.seq, ts: Date.now(), type: 'CHECKPOINT',
           payload: deepFreeze({ droppedCount: dropped.length,
-            droppedHead: lastDropped.hash, note: 'v3.49 日志轮转检查点，旧条目已截断' }),
+            droppedHead: lastDropped.hash, note: 'v3.50 日志轮转检查点，旧条目已截断' }),
           prevHash: lastDropped.hash, hash: null
         };
         cp.hash = entryHash(cp); deepFreeze(cp);

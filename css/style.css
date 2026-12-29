@@ -1253,3 +1253,45 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 #chartWrap.zoom{grid-template-columns:1fr !important;grid-template-rows:1fr !important}
 #chartWrap.zoom .chart-cell{display:none}
 #chartWrap.zoom .chart-cell.zoomed{display:block}
+
+/* v3.50 多图删除入口：红色大按钮右上角，与橙色+同等显眼；标题不压字 */
+.cell-del{position:absolute;top:7px;right:8px;z-index:6;min-height:36px;min-width:64px;padding:6px 12px;border:0;border-radius:9px;background:#d92d20;color:#fff;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.cell-del:active{background:#b42318}
+.chart-tag{max-width:calc(100% - 92px);overflow:hidden;white-space:nowrap}
+.chart-tag .cell-px{overflow:hidden;text-overflow:ellipsis}
+.chart-tag .add-chart-btn.sm{width:36px;height:36px;font-size:20px;flex:none}
+.cell-expand{min-width:36px;min-height:36px;font-size:16px;flex:none}
+.chart-tag input{width:56px;flex:none}
+.chart-tag select{flex:none;max-width:64px}
+#chartWrap.quad .cell-px,#chartWrap.five .cell-px,#chartWrap.six .cell-px{max-width:92px}
+.btn-clear-multi{color:#ff8a80;border-color:#d92d20;font-weight:800}
+#undoBar{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:1300;display:flex;gap:12px;align-items:center;background:var(--panel3,#222);border:1px solid var(--accent,#f90);color:var(--text,#eee);padding:10px 14px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:14px;max-width:92vw}
+#undoBar button{min-height:36px;padding:6px 16px;border:0;border-radius:8px;background:var(--accent,#f90);color:#111;font-weight:900;cursor:pointer}
+@media (max-width:768px){.cell-del{min-height:38px;font-size:14px}#undoBar{bottom:150px}}
+
+/* v3.50 提示改侧边：右侧堆叠小卡/胶囊，上方不再整行横幅挡图 */
+#sideStack{position:fixed;right:10px;top:112px;z-index:1250;width:min(300px,80vw);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#sideStack>*{pointer-events:auto}
+#coinMonitorBar{border:0;padding:0;background:transparent}
+.cm-capsule{display:flex;align-items:center;gap:4px;background:rgba(20,24,32,.92);border:1px solid var(--accent,#f90);border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 4px 16px rgba(0,0,0,.45);cursor:grab;touch-action:none}
+.cm-cap-main{display:flex;align-items:center;gap:7px;background:transparent;border:0;color:var(--text,#eee);font-weight:800;font-size:13px;cursor:pointer;padding:4px 2px;white-space:nowrap}
+.cm-dot{width:9px;height:9px;border-radius:50%;background:#16c784;flex:none;box-shadow:0 0 8px #16c784}
+.cm-cap-btn{width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--text,#eee);cursor:pointer;font-size:16px;flex:none}
+.cm-detail{margin-top:6px;background:rgba(20,24,32,.95);border:1px solid var(--border,#334);border-radius:12px;padding:10px;font-size:12.5px;line-height:1.55;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#coinMonitorBar.capsule-dragged{position:fixed;z-index:1260;width:min(300px,80vw)}
+#coinMonitorBar.capsule-collapsed .cm-cap-tx,#coinMonitorBar.capsule-collapsed .cm-detail{display:none}
+#coinMonitorBar.capsule-collapsed .cm-capsule{padding:6px;border-radius:50%}
+#signalBanner{position:static;transform:none;max-width:none;background:transparent;border:0;box-shadow:none;padding:0;display:flex;flex-direction:column;gap:8px}
+#signalBanner[hidden]{display:none}
+.sb-card{position:relative;background:rgba(20,24,32,.95);border:1.5px solid var(--accent,#f90);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);padding:9px 34px 9px 12px;cursor:pointer}
+.sb-card.sb-urgent{border-color:#d92d20;box-shadow:0 0 0 2px rgba(217,45,32,.35),0 8px 24px rgba(0,0,0,.5)}
+#signalBanner .sb-title{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#signalBanner .sb-close{position:absolute;top:4px;right:6px;float:none;background:transparent;border:0;color:var(--muted);cursor:pointer;padding:4px 6px}
+.sb-more{background:transparent;border:0;color:var(--accent,#f90);cursor:pointer;font-size:12px;padding:2px 0}
+.live-sig-bar{border-radius:12px;font-size:12px}
+#updateBar{position:static;border:1px solid var(--accent);border-radius:12px;flex-direction:column;align-items:flex-start}
+#toast{left:auto;right:14px;transform:translateY(16px);max-width:min(320px,84vw);text-align:left}
+#toast.show{transform:translateY(0)}
+#undoBar{left:auto;right:14px;transform:none;bottom:120px}
+@media (max-width:768px){#sideStack{top:96px;right:8px;width:min(250px,76vw)}}
+@media (max-width:768px){#sideStack{top:auto;bottom:150px}}

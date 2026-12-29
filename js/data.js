@@ -1044,7 +1044,7 @@
         all.sort(function (a, b) { return (num(b[key]) || 0) - (num(a[key]) || 0); });
         if (!finish._savedAt || Date.now() - finish._savedAt > 120000) { finish._savedAt = Date.now();
           try { storage.set('chainradar.tickerCache.v1', JSON.stringify({
-            at: Date.now(), rows: all.slice(0, 400) /* v3.49 行情缓存瘦身 */ })); } catch (e) {} }
+            at: Date.now(), rows: all.slice(0, 400) /* v3.50 行情缓存瘦身 */ })); } catch (e) {} }
         return tagArray(all, srcLabel, {
           total: all.length, updatedAt: c.at,
           stale: !!(c.staleError && Date.now() - c.at >= TICKERS_CACHE_MS)
@@ -1370,7 +1370,7 @@
       var idx = [];
       try { idx = JSON.parse(storage.get('chainradar.klineCache.idx') || '[]'); } catch (e) {}
       if (idx.indexOf(key) < 0) idx.push(key);
-      while (idx.length > 12) /* v3.49 K线缓存键上限 */ { var oldK = idx.shift();
+      while (idx.length > 12) /* v3.50 K线缓存键上限 */ { var oldK = idx.shift();
         try { storage.remove('chainradar.klineCache.v1.' + oldK); } catch (e) {} }
       storage.set('chainradar.klineCache.idx', JSON.stringify(idx));
     } catch (e) {}

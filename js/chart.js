@@ -714,7 +714,7 @@
         var cx = it.x + tries[j].dx;
         var lx = clamp(cx - w / 2, opts.plotLeft + 2, opts.plotLeft + opts.plotW - w - 2);
         var ly = tries[j].dy > 0 ? it.y + tries[j].dy : it.y + tries[j].dy - h;
-        ly = clamp(ly, opts.paneY + 2, opts.paneY + opts.paneH - h - 2);
+        ly = clamp(ly, opts.paneY + 50, opts.paneY + opts.paneH - h - 2); /* v3.50 聪明钱标签避让标题栏 */
         var rect = { x: lx, y: ly, w: w, h: h };
         var hit = placed.some(function (r) {
           return rect.x < r.x + r.w + 4 && rect.x + rect.w + 4 > r.x &&
@@ -1610,8 +1610,7 @@
       drawLine(pane, macd.dif, i0, i1, -mAbs, mAbs, '#4da3ff', 1);
       drawLine(pane, macd.dea, i0, i1, -mAbs, mAbs, '#f0b90b', 1);
       var fi = focusIndex(i1);
-      paneLabel(pane, 'MACD  DIF ' + fp(macd.dif[fi]) + '  DEA ' + fp(macd.dea[fi]) +
-        '  柱 ' + fp(macd.hist[fi]));
+      paneLabel(pane, layout.plotW < 430 ? 'MACD' : 'MACD  DIF ' + fp(macd.dif[fi]) + '  DEA ' + fp(macd.dea[fi]) + '  柱 ' + fp(macd.hist[fi])); /* v3.50 小图缩短 */
       axisLabel(pane.y + 7, fp(mAbs / 1.15));
       axisLabel(pane.y + pane.h - 7, fp(-mAbs / 1.15));
     }
@@ -2080,7 +2079,7 @@
         ? symbolInfo.symbol + (symbolInfo.interval ? ' · ' + symbolInfo.interval : '') + '   '
         : '';
       var parts;
-      if (L.plotW < 430) {
+      if (L.plotW < 560) { /* v3.50 小图只留币名/收/涨跌，指标数值收起防压字 */
         parts = [
           [title, palette.legend, true],
           ['收 ' + fp(c.c) + '  ', palette.legend],
@@ -2123,7 +2122,7 @@
           ' / ' + fp(boll.lower[fi]), '#9e8cff']);
       }
       if (indicators.vwap) legend.push(['VWAP ' + fp(ensureInd('vwap')[fi]) + '  ', '#ffcf5c']);
-      if (legend.length) {
+      if (legend.length && L.plotW >= 560) { /* v3.50 小图收起MA/BOLL等指标数值行 */
         x = L.left + 6;
         legend.forEach(function (p) {
           if (x > L.left + L.plotW - 40) return;

@@ -34,7 +34,7 @@ var AI_KEY = 'chainradar.aiConfig.v1';
 var PROACTIVE_KEY = 'chainradar.proactiveSeen.v1';
 var LEADERBOARD_CACHE_MS = 5 * 60e3;
   var LEADERBOARD_STORE_KEY = 'chainradar.leaderboardPool.v2';
-var FILLS_CACHE_MS = 240e3; /* v3.49 成交缓存240秒（原120秒）降HL 429；界面标缓存年龄 */
+var FILLS_CACHE_MS = 240e3; /* v3.50 成交缓存240秒（原120秒）降HL 429；界面标缓存年龄 */
 var STATE_CACHE_MS = 60e3;
 var ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 var DISCLAIMER = '规则/统计模型基于公开真实数据计算，仅供参考，非投资建议，不保证预测准确。';
@@ -293,7 +293,7 @@ _piInflight[_key] = _p;
 return _p;
 }
 var _fillsSlotAt = 0, _fillsSlotChain = Promise.resolve();
-function fillsSlot() { /* v3.49 HL fills 140ms匀速槽：多地址排队匀速发，防429突发 */
+function fillsSlot() { /* v3.50 HL fills 140ms匀速槽：多地址排队匀速发，防429突发 */
 return _fillsSlotChain = _fillsSlotChain.then(function () {
 var wait = Math.max(0, _fillsSlotAt + 140 - Date.now());
 return new Promise(function (res) { setTimeout(res, wait); }).then(function () { _fillsSlotAt = Date.now(); });
@@ -382,7 +382,7 @@ crossed:!!f.crossed
 var fillsCache = {}; // addr -> {at, fills, inflight}
 function fetchFills(address, timeoutMs, force) {
 var c = fillsCache[address];
-if (!force && c && c.fills && Date.now() - c.at < FILLS_CACHE_MS) { c.fills.cacheAgeMs = Date.now() - c.at; c.fills.stale = c.fills.cacheAgeMs > 30000; return Promise.resolve(c.fills); } /* v3.49 缓存年龄标注，不冒充实时 */
+if (!force && c && c.fills && Date.now() - c.at < FILLS_CACHE_MS) { c.fills.cacheAgeMs = Date.now() - c.at; c.fills.stale = c.fills.cacheAgeMs > 30000; return Promise.resolve(c.fills); } /* v3.50 缓存年龄标注，不冒充实时 */
 if (c && c.inflight) return c.inflight;
 var p = postInfo({ type: 'userFills', user: address}, timeoutMs || 20000).then(function (data) {
 if (!Array.isArray(data)) throw new Error('成交数据格式异常');
@@ -402,7 +402,7 @@ return p;
 function fetchFillsRetry(address, timeoutMs, attemptN) {
 attemptN = attemptN || 0;
 return fetchFills(address, timeoutMs).catch(function (e) {
-/* v3.49 重试风暴治理：429已由排队暂停处理不再重试叠加，5xx/网络最多重试1次 */
+/* v3.50 重试风暴治理：429已由排队暂停处理不再重试叠加，5xx/网络最多重试1次 */
 var retryable = e && !e.localInvalid && e.status !== 429 && (e.status >= 500 ||
 /网络|超时/.test(e.message || ''));
 if (!retryable || attemptN >= 1) throw e;
@@ -414,7 +414,7 @@ return new Promise(function (res) { setTimeout(res, delay); })
 var ACTIVITY_CACHE_KEY = 'chainradar.smartActivityCache.v318';
 function saveActivityCache(out) {
 try { storage.set(ACTIVITY_CACHE_KEY, JSON.stringify({
-actions: (out.actions || []).slice(0, 200) /* v3.49 */, leaders: (out.leaders || []).slice(0, 100),
+actions: (out.actions || []).slice(0, 200) /* v3.50 */, leaders: (out.leaders || []).slice(0, 100),
 addressCount: out.addressCount, totalFound: out.totalFound,
 sampleInfo: out.sampleInfo, source: out.source, note: out.note,
 updatedAt: out.updatedAt })); } catch (e) {}

@@ -227,7 +227,7 @@ function pruneSeenSignals(windowMs) {
 
 function persist() {
   /* localStorage 配额保护：历史/曲线/日志设高上限（模拟单本身不限量进单） */
-  if (S.paper.history.length > 800) S.paper.history = S.paper.history.slice(-800); /* v3.49 日志轮转上限 */
+  if (S.paper.history.length > 800) S.paper.history = S.paper.history.slice(-800); /* v3.50 日志轮转上限 */
   if (S.paper.equityCurve.length > 500) S.paper.equityCurve = S.paper.equityCurve.slice(-500);
   if (S.auto.history.length > 800) S.auto.history = S.auto.history.slice(-800);
   if (S.manual && S.manual.history.length > 800) S.manual.history = S.manual.history.slice(-800);
