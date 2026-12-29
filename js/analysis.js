@@ -5,9 +5,9 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.48';
+  var VERSION = '3.49';
   var BUG_KEY = 'chainradar.bugs.v1';
-  var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
+  var MAX_GROUPS = 120; /* v3.49 */          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
 
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
@@ -871,7 +871,7 @@
           return origFetch.apply(this, arguments).then(function (res) {
             var dt = Date.now() - t0;
             if (res && !res.ok) {
-              /* v3.48：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
+              /* v3.49：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
               if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
                 res.clone().json().then(function (j) {
                   if (Number(j && j.code) !== -1121) store.record({ kind: 'api', module: '网络',
@@ -900,7 +900,7 @@
       tries++;
       if (window.CRWS && window.CRWS.on) {
         clearInterval(timer);
-        var lastState = {}, lastLogAt = {}; /* v3.48 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
+        var lastState = {}, lastLogAt = {}; /* v3.49 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
         window.CRWS.on('status', function (ev) {
           if (!ev) return;
           var key = ev.source || 'ws';
@@ -1296,7 +1296,7 @@
         entry: pos.entry, exit: price, amountUsd: pos.amountUsd, leverage: pos.leverage,
         openAt: pos.openAt, closeAt: at, holdMs: at - pos.openAt, pnl: Math.round(pnl * 100) / 100,
         reason: reason };
-      st.trades.push(rec); if (st.trades.length > 2000) st.trades = st.trades.slice(-2000);
+      st.trades.push(rec); if (st.trades.length > 800) st.trades = st.trades.slice(-800);
       st.equity = Math.round((st.equity + pnl) * 100) / 100;
       if (st.equity > st.peak) st.peak = st.equity;
       st.curve.push({ t: at, equity: st.equity }); if (st.curve.length > 500) st.curve = st.curve.slice(-500);

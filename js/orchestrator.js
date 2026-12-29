@@ -1,11 +1,11 @@
-/* v3.48 AI 调度中心：多模型并行 + 各功能车道并行 + 证据融合/冲突仲裁。
+/* v3.49 AI 调度中心：多模型并行 + 各功能车道并行 + 证据融合/冲突仲裁。
  * 诚实边界：LightGBM 本地真推理；Kronos/Chronos/CryptoBERT 下载文件本身
  * 需要对应运行时，未接入运行时只标状态并用确定性规则代理给低权重证据，
  * 绝不冒充大模型已推理。Qwen/外部AI 只解释不打分。调度动作只做安全动作
  * （刷新/渲染/提醒/模拟风控提示），不自动真实下单、不改真实交易参数。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.48';
+  var VERSION = '3.49';
   function num(x) { var n = Number(x); return isFinite(n) ? n : null; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function withTimeout(promise, ms, label) {

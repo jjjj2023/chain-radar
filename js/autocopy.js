@@ -227,9 +227,10 @@ function pruneSeenSignals(windowMs) {
 
 function persist() {
   /* localStorage 配额保护：历史/曲线/日志设高上限（模拟单本身不限量进单） */
-  if (S.paper.history.length > 10000) S.paper.history = S.paper.history.slice(-10000);
-  if (S.paper.equityCurve.length > 5000) S.paper.equityCurve = S.paper.equityCurve.slice(-5000);
-  if (S.auto.history.length > 10000) S.auto.history = S.auto.history.slice(-10000);
+  if (S.paper.history.length > 800) S.paper.history = S.paper.history.slice(-800); /* v3.49 日志轮转上限 */
+  if (S.paper.equityCurve.length > 500) S.paper.equityCurve = S.paper.equityCurve.slice(-500);
+  if (S.auto.history.length > 800) S.auto.history = S.auto.history.slice(-800);
+  if (S.manual && S.manual.history.length > 800) S.manual.history = S.manual.history.slice(-800);
   save(LS, S);
 }
 
@@ -246,7 +247,7 @@ function log(type, msg, extra) {
   var ts = now();
   var entry = { t: ts, time: ts, type: type, msg: msg, extra: extra || null };
   logs.unshift(entry);
-  save(LOGK, logs.slice(0, 2000));
+  save(LOGK, logs.slice(0, 300));
   emit('log', entry);
   renderLog();
   return entry;
@@ -2343,7 +2344,7 @@ var SIGK = 'chainradar.copytrade.signals.v2';
 function recordSignal(s) {
   var all = load(SIGK, []);
   all.push(s);
-  save(SIGK, all.slice(-5000));
+  save(SIGK, all.slice(-500));
 }
 function getSignalHistory(limit) {
   var all = load(SIGK, []);

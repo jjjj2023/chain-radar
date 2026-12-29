@@ -205,8 +205,8 @@ var monitorTimer = null, monitoring = false, checkInFlight = null, lastMonitorEr
 var splitTimers = {}; // jobId -> timer handle（不持久化）
 
 function persist() {
-  if (S.logs.length > 2000) S.logs = S.logs.slice(0, 2000);
-  if (S.history.length > 5000) S.history = S.history.slice(-5000);
+  if (S.logs.length > 300) S.logs = S.logs.slice(0, 300); /* v3.49 */
+  if (S.history.length > 800) S.history = S.history.slice(-800);
   if (S.newListing.events.length > 200) S.newListing.events = S.newListing.events.slice(0, 200);
   save(LS, S);
 }
@@ -297,7 +297,7 @@ function sampleEquity() {
   var pt = { t: now(), equity: a.equity, cash: a.cash, pnl: a.totalPnl };
   var c = S.equityCurve;
   if (c.length && c[c.length - 1].t === pt.t) c[c.length - 1] = pt; else c.push(pt);
-  if (c.length > 5000) S.equityCurve = c.slice(-5000);
+  if (c.length > 500) S.equityCurve = c.slice(-500);
   return pt;
 }
 function riskReasons(o, price) {

@@ -753,13 +753,20 @@
     return sha256Hex(canonical({ seq: e.seq, ts: e.ts, type: e.type, payload: e.payload, prevHash: e.prevHash }));
   }
   function verifyLedger(entries) {
-    var list = arr(entries), prev = GENESIS_HASH;
+    var list = arr(entries), prev = GENESIS_HASH, baseSeq = 0;
+    /* v3.49 检查点轮转：首条 CHECKPOINT 锚定被截断旧账本的链头哈希，
+       seq 从检查点继续，截断后仍可验链、防马后炮不失效 */
+    if (list.length && list[0] && list[0].type === 'CHECKPOINT' && list[0].payload &&
+        list[0].payload.droppedHead === list[0].prevHash) {
+      prev = list[0].prevHash; baseSeq = list[0].seq - 1;
+    }
     for (var i = 0; i < list.length; i++) {
       var e = list[i];
-      if (!e || e.seq !== i + 1) return { ok: false, atSeq: i + 1, reason: 'seq 不连续' };
+      if (!e || e.seq !== baseSeq + i + 1) return { ok: false, atSeq: baseSeq + i + 1, reason: 'seq 不连续' };
       if (e.prevHash !== prev) return { ok: false, atSeq: e.seq, reason: 'prevHash 断链' };
       if (entryHash(e) !== e.hash) return { ok: false, atSeq: e.seq, reason: 'hash 不符（条目被篡改）' };
-      prev = e.hash;
+      /* 检查点不占链位：下一条的 prevHash 仍锚定被截断账本的链头 */
+      if (!(i === 0 && e.type === 'CHECKPOINT')) prev = e.hash;
     }
     return { ok: true, count: list.length, head: prev };
   }
@@ -773,7 +780,7 @@
     return {
       append: function (type, payload, ts) {
         var entry = {
-          seq: store.length + 1,
+          seq: (store.length ? store[store.length - 1].seq : 0) + 1,
           ts: tsMs(ts) || Date.now(),
           type: String(type || 'EVENT'),
           payload: deepFreeze(jsonClone(payload === undefined ? null : payload)),
@@ -786,6 +793,22 @@
         return entry;
       },
       entries: function () { return Object.freeze(store.slice()); },
+      /* v3.49 轮转：只留最近 maxEntries 条，旧条目折叠成一条 CHECKPOINT 锚定链头 */
+      rotate: function (maxEntries) {
+        var keep = Math.max(50, maxEntries || 1000);
+        if (store.length <= keep) return 0;
+        var dropped = store.slice(0, store.length - keep);
+        var lastDropped = dropped[dropped.length - 1];
+        var cp = {
+          seq: lastDropped.seq, ts: Date.now(), type: 'CHECKPOINT',
+          payload: deepFreeze({ droppedCount: dropped.length,
+            droppedHead: lastDropped.hash, note: 'v3.49 日志轮转检查点，旧条目已截断' }),
+          prevHash: lastDropped.hash, hash: null
+        };
+        cp.hash = entryHash(cp); deepFreeze(cp);
+        store = [cp].concat(store.slice(store.length - keep));
+        return dropped.length;
+      },
       head: function () { return store.length ? store[store.length - 1].hash : GENESIS_HASH; },
       length: function () { return store.length; },
       verify: function () { return verifyLedger(store); },

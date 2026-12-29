@@ -176,6 +176,7 @@
     }
     return {
       ok: true, ledger: ledger, entries: entries,
+      rotate: function (n) { return ledger.rotate ? ledger.rotate(n) : 0; },
       verify: function () { return ledger.verify(); },
       head: function () { return ledger.head(); },
       toJSON: function () { return ledger.toJSON(); },
