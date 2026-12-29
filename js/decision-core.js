@@ -612,8 +612,9 @@
       pitOk = pits.length ? pits.every(function (p) { return p.ok && !p.stale; }) : undefined;
     }
     gate('pointInTime', pitOk === true,
-      pitOk === true ? '数据 point-in-time 校验通过'
-        : (pitOk === false ? '数据未通过 point-in-time 校验（未来/未发布/过期）' : '未提供 point-in-time 校验结论'));
+      pitOk === true ? '数据时间校验通过（point-in-time＝只用当时已收盘的日线，防未来函数）'
+        : (pitOk === false ? '数据时间校验没过（有未来/未收盘/过期数据，已拦截）'
+          : '还没拿到日线数据，时间校验未做'));
     var age = num(inp.dataAgeMs);
     if (age !== null) gate('freshness', age <= cfg.maxDataAgeMs,
       '数据年龄 ' + r2(age / 60000) + ' 分钟，上限 ' + (cfg.maxDataAgeMs / 60000) + ' 分钟');
@@ -631,10 +632,11 @@
 
     if (hyp && hyp.id === 'H-TREND') {
       gate('trendCoverage', !!trend && num(trend.coverage) !== null && trend.coverage >= cfg.minCoverage,
-        '趋势分覆盖 ' + (trend && trend.coverage !== undefined ? r2(trend.coverage * 100) + '%' : '未知') +
-        '，需 >=' + (cfg.minCoverage * 100) + '%');
+        '日线覆盖率 ' + (trend && trend.coverage !== undefined && trend.coverage !== null ? r2(trend.coverage * 100) + '%' : '还没算（日线未加载）') +
+        '（有足够日线历史的币占比），需 ≥' + (cfg.minCoverage * 100) + '%');
       gate('trendStrength', trendScoreVal !== null && Math.abs(trendScoreVal) >= cfg.minTrendAbs,
-        '趋势分 ' + (trendScoreVal === null ? '未知' : trendScoreVal) + '，需 |分|>=' + cfg.minTrendAbs);
+        '趋势分 ' + (trendScoreVal === null ? '算不出（日线历史不足）' : trendScoreVal) +
+        '（-100最空…+100最多），需绝对值 ≥' + cfg.minTrendAbs);
       if (trendScoreVal !== null && Math.abs(trendScoreVal) >= cfg.minTrendAbs) {
         direction = trendScoreVal > 0 ? 'LONG' : 'SHORT';
         rawP = logistic((Math.abs(trendScoreVal) / 100 - 0.4) * 4);
@@ -754,7 +756,7 @@
   }
   function verifyLedger(entries) {
     var list = arr(entries), prev = GENESIS_HASH, baseSeq = 0;
-    /* v3.50 检查点轮转：首条 CHECKPOINT 锚定被截断旧账本的链头哈希，
+    /* v3.51 检查点轮转：首条 CHECKPOINT 锚定被截断旧账本的链头哈希，
        seq 从检查点继续，截断后仍可验链、防马后炮不失效 */
     if (list.length && list[0] && list[0].type === 'CHECKPOINT' && list[0].payload &&
         list[0].payload.droppedHead === list[0].prevHash) {
@@ -793,7 +795,7 @@
         return entry;
       },
       entries: function () { return Object.freeze(store.slice()); },
-      /* v3.50 轮转：只留最近 maxEntries 条，旧条目折叠成一条 CHECKPOINT 锚定链头 */
+      /* v3.51 轮转：只留最近 maxEntries 条，旧条目折叠成一条 CHECKPOINT 锚定链头 */
       rotate: function (maxEntries) {
         var keep = Math.max(50, maxEntries || 1000);
         if (store.length <= keep) return 0;
@@ -802,7 +804,7 @@
         var cp = {
           seq: lastDropped.seq, ts: Date.now(), type: 'CHECKPOINT',
           payload: deepFreeze({ droppedCount: dropped.length,
-            droppedHead: lastDropped.hash, note: 'v3.50 日志轮转检查点，旧条目已截断' }),
+            droppedHead: lastDropped.hash, note: 'v3.51 日志轮转检查点，旧条目已截断' }),
           prevHash: lastDropped.hash, hash: null
         };
         cp.hash = entryHash(cp); deepFreeze(cp);

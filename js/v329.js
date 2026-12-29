@@ -13,7 +13,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '3.50';
+  var VERSION = '3.52';
   var REPORT_THRESHOLD = 80;
   var EXCLUDED = {
     BTC: 1, ETH: 1, SOL: 1,

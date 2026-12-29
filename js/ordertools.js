@@ -32,6 +32,14 @@
  *  - 不承诺收益；模拟盈亏为估算（含手续费估算，不含资金费/滑点/强平差异）；
  *  - 状态与日志存 localStorage（Node 无 localStorage 时内存兜底），日志完整可导出。
  */
+  /* v3.51 日志保留档位上限：无限制=Infinity，大容量=×4，自动清理=原上限 */
+  function logCap(base) {
+    try {
+      var G = global.CRStorageGuard;
+      if (G && typeof localStorage !== 'undefined') return G.capFor(base, G.getMode(localStorage));
+    } catch (e) {}
+    return base;
+  }
 (function (global) {
 'use strict';
 
@@ -205,8 +213,8 @@ var monitorTimer = null, monitoring = false, checkInFlight = null, lastMonitorEr
 var splitTimers = {}; // jobId -> timer handle（不持久化）
 
 function persist() {
-  if (S.logs.length > 300) S.logs = S.logs.slice(0, 300); /* v3.50 */
-  if (S.history.length > 800) S.history = S.history.slice(-800);
+  if (S.logs.length > logCap(300)) S.logs = S.logs.slice(0, logCap(300)); /* v3.51 */
+  if (S.history.length > logCap(800)) S.history = S.history.slice(-logCap(800));
   if (S.newListing.events.length > 200) S.newListing.events = S.newListing.events.slice(0, 200);
   save(LS, S);
 }

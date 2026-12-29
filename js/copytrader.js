@@ -3,8 +3,16 @@
  * 一键跟单默认模拟，真实默认关、手动开启需确认且带风控上限。 */
 (function (global) {
   'use strict';
-  var VERSION = '3.50';
+  var VERSION = '3.52';
   var KEY = 'chainradar.copyTrader.v1';
+  /* v3.51 日志保留档位上限：无限制=Infinity，大容量=×4，自动清理=原上限 */
+  function logCap(base) {
+    try {
+      var G = global.CRStorageGuard;
+      if (G && typeof localStorage !== 'undefined') return G.capFor(base, G.getMode(localStorage));
+    } catch (e) {}
+    return base;
+  }
   function num(v, d) { if (v == null || v === '') return d; var n = Number(v); return isFinite(n) ? n : d; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function normAddr(a) { a = String(a || '').toLowerCase(); return /^0x[0-9a-f]{40}$/.test(a) ? a : null; }
@@ -156,7 +164,7 @@
           amountUsd: rec.amountUsd != null ? rec.amountUsd : null,
           sizing: rec.sizing || st.risk.sizing, note: String(rec.note || '').slice(0, 120) };
         st.followLog.push(entry);
-        if (st.followLog.length > 500) st.followLog = st.followLog.slice(-500);
+        if (st.followLog.length > logCap(500)) st.followLog = st.followLog.slice(-logCap(500));
         write(st); return entry;
       },
       followLog: function (limit) { return st.followLog.slice(-(limit || 50)).reverse(); },

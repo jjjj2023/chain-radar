@@ -41,7 +41,7 @@
              latencyMs|latency, degraded:bool|'partial'|'cache'|'fallback', now}
      opts:  {staleMs} 新鲜度满分窗口（默认 90s 内满分，10min 归零） */
   var SOURCE_SCORE = [
-    [/binance|okx|bybit|coinbase|kraken|交易所公告/i, 92],
+    [/binance|okx|bybit|coinbase|kraken|hyperliquid|交易所公告/i, 92],
     [/链上|onchain|etherscan|solscan/i, 90],
     [/coingecko|coinmarketcap|dexscreener|geckoterminal/i, 82],
     [/coindesk|cointelegraph|公开快讯|新闻/i, 72],
@@ -67,7 +67,7 @@
     var sScore = sources.length ? Math.max.apply(null, sources.map(sourceScore)) : null;
     if (sources.length > 1) sScore = clamp(sScore + Math.min(6, (sources.length - 1) * 3), 0, 100); // 多源互证加分
     seg.push({ key: 'source', label: '来源', weight: 30, score: sScore,
-      detail: sources.length ? sources.join(' + ') + (sScore === 55 ? '（未评级）' : '') : '来源未知' });
+      detail: sources.length ? sources.join(' + ') + (sScore === 55 ? '（未评级：不在已评级来源名单，按中性55分算）' : '（官方接口，已评级）') : '来源未知' });
     var fScore = ageMs === null ? null
       : ageMs <= 90000 ? 100 : clamp(Math.round(100 * (1 - (ageMs - 90000) / Math.max(1, staleMs - 90000))), 0, 100);
     seg.push({ key: 'freshness', label: '新鲜度', weight: 30, score: fScore,
@@ -75,7 +75,7 @@
         ? Math.round(ageMs / 1000) + '秒前更新' : Math.round(ageMs / 60000) + '分钟前更新' });
     var nScore = sample === null ? null : sample >= 100 ? 100 : sample >= 30 ? 82 : sample >= 10 ? 62 : sample >= 3 ? 42 : sample > 0 ? 22 : 0;
     seg.push({ key: 'sample', label: '样本', weight: 20, score: nScore,
-      detail: sample === null ? '样本量未知' : '样本 ' + sample + (sample < 10 ? '（偏少）' : '') });
+      detail: sample === null ? '样本量未知' : '样本 ' + sample + (o.sampleLabel || '') + (sample < 10 ? '（偏少）' : '') });
     var lScore = latency === null ? null : latency <= 300 ? 100 : latency <= 1000 ? 82 : latency <= 3000 ? 60 : latency <= 10000 ? 35 : 15;
     seg.push({ key: 'latency', label: '延迟', weight: 20, score: lScore,
       detail: latency === null ? '延迟未知' : Math.round(latency) + 'ms' });
@@ -584,7 +584,7 @@
         label: rows.length ? '基于 ' + rows.length + ' 个合约行情' : '暂无行情数据' } };
   }
 
-  var api = { version: '3.50', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
+  var api = { version: '3.52', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
     marketTable: marketTable, normalizeMarketRow: normalizeMarketRow,
     smartMoneyEvidence: smartMoneyEvidence, tokenSafety: tokenSafety,
     narrativeHeat: narrativeHeat, NARRATIVES: NARRATIVES,

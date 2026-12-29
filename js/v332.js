@@ -4,7 +4,7 @@
  * 模型只作影子证据：下载了不等于启用喊单，验证门不过不影响正式提醒。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.50';
+  var VERSION = '3.52';
   var HF = 'https://huggingface.co/', MIRROR = 'https://hf-mirror.com/';
   function hfFiles(repo, names) {
     return names.map(function (n) {
@@ -48,7 +48,7 @@
         cnAlt: MIRROR + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
         intl: HF + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf' }] }
   ];
-  /* v3.50 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
+  /* v3.51 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
      按通不通/快慢排序下载，失败自动换下一个。auto=国内镜像+国外官方+
      互换镜像双生地址全试；cn/intl 只试所选源。 */
   function candidatesFor(f, source) {
@@ -300,7 +300,7 @@
         if (root.ChainRadarNative && root.ChainRadarNative.modelDownload) {
           if (!m.files.length) { var nn = el.querySelector('#cr332pg-' + id);
             if (nn) nn.textContent = '无审核魔改版需电脑版自动搜索下载；手机请勾官方原版或小模型'; return; }
-          /* v3.50: 不传 null 哈希（安卓 optString 会把 JSON null 读成
+          /* v3.51: 不传 null 哈希（安卓 optString 会把 JSON null 读成
              字符串 "null"，旧版拿它当哈希比对导致下完必报对不上）；
              传 repo/path，原生端向官方仓库取登记哈希逐个校验。 */
           var payload = { id: m.id, source: source,
@@ -336,7 +336,7 @@
       if (root.ChainRadarNative && root.ChainRadarNative.modelCancel) root.ChainRadarNative.modelCancel();
     };
   }
-  /* v3.50 App版：下载进度回调 + 启动自动扫描加载已下载模型 */
+  /* v3.51 App版：下载进度回调 + 启动自动扫描加载已下载模型 */
   function applyProgress(p, el) {
     if (!p || !p.id) return;
     if (el) { var n = el.querySelector('#cr332pg-' + p.id);
