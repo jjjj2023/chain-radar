@@ -53,3 +53,6 @@ console.log('ok - 同URL并发合并', a2.includes('v329Inflight'));
 console.log('ok - WS日志10分钟冷却', an2.includes('lastLogAt'));
 console.log('ok - 429不重试叠加', sm2.includes('e.status !== 429'));
 console.log('ok - fills缓存年龄标注', sm2.includes('cacheAgeMs'));
+console.log('ok - 币旁+号添加', a2.includes('addChartSymbol') && fs.readFileSync(path.join(root,'index.html'),'utf8').includes('btnAddChart'));
+console.log('ok - 关闭版块/超限提示', a2.includes('closeChartCell') && a2.includes('先点 × 关掉一个'));
+console.log('ok - 顶部标签/预取', a2.includes('renderOpenTabs') && a2.includes('prefetchCharts'));

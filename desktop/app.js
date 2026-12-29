@@ -63,8 +63,8 @@ settings.smartOpenAlert = Object.assign({ enabled: true, banner: true, sound: tr
 settings.kronosEndpoint = settings.kronosEndpoint || ''; /* v3.32 Kronos-mini 自备接口（空=未配置） */
 var state = {
   symbol: S.symbol || 'BTC', period: S.period || '1h', view: S.view || 'home',
-  layout: [1, 2, 4].indexOf(S.layout) >= 0 ? S.layout : 1,
-  subSymbols: S.subSymbols || ['ETH', 'SOL', 'HYPE'], subPeriods: S.subPeriods || ['15m', '1h', '4h'],
+  layout: [1, 2, 4, 6].indexOf(S.layout) >= 0 ? S.layout : 1, activeChart: 0, prevLayout: 0, openTabs: S.openTabs || ['BTC','ETH','SOL'], mainSymbol: S.mainSymbol || S.symbol || 'BTC', mainPeriod: S.mainPeriod || S.period || '1h',
+  subSymbols: (S.subSymbols || []).concat(['ETH','SOL','HYPE','DOGE','XRP']).slice(0,5), subPeriods: (S.subPeriods || []).concat(['15m','1h','4h','1d','15m']).slice(0,5),
   indicators: S.indicators || ['MA', 'BOLL', 'VOL', 'MACD'],
   markerFilter: S.markerFilter || 'all', markerLimit: S.markerLimit == null ? 300 : S.markerLimit,
   leftSeg: S.leftSeg || 'watch', bottomTab: S.bottomTab || 'positions', bottomCollapsed: !!S.bottomCollapsed,
@@ -82,11 +82,11 @@ var state = {
   leaders: load('chainradar.leadersCache.v1', []), leadersAt: load('chainradar.leadersAt.v1', 0), smartError: '',
   smartActivity: null, smartActivityAt: 0, smartFlowWin: '4h', smartAnomalyState: load('chainradar.smartAnomaly.v39', {}), news: [], alerts: load('chainradar.alerts.v2', []),
   priceAlerts: load('chainradar.priceAlerts.v2', []), unread: 0,
-  charts: [null, null, null, null], chartData: [{}, {}, {}, {}], drawerAddr: null, connected: false
+  charts: [null,null,null,null,null,null], chartData: [{},{},{},{},{},{}], drawerAddr: null, connected: false
 };
 function persist() {
   save('chainradar.ui.v2', { settings: settings, symbol: state.symbol, period: state.period, view: state.view,
-    layout: state.layout, subSymbols: state.subSymbols, subPeriods: state.subPeriods, indicators: state.indicators,
+    layout: state.layout, openTabs: state.openTabs, mainSymbol: state.mainSymbol, mainPeriod: state.mainPeriod, subSymbols: state.subSymbols, subPeriods: state.subPeriods, indicators: state.indicators,
     markerFilter: state.markerFilter, markerLimit: state.markerLimit, leftSeg: state.leftSeg,
     bottomTab: state.bottomTab, bottomCollapsed: state.bottomCollapsed, leftSort: state.leftSort,
     hideNeutral: state.hideNeutral, hideNeutralResetV343: true, exchangeFilter: state.exchangeFilter, comboFilter: state.comboFilter,
@@ -332,7 +332,7 @@ function renderSymbolList() {
       if (tg) { e.stopPropagation(); toggleWatch(tg.dataset.toggle); return; }
       if (box._lpFired) { box._lpFired = false; return; }
       var row = e.target.closest('.sym-row');
-      if (row) { selectSymbol(row.dataset.sym); if (isMobile()) setMobileTab('chart'); } };
+      if (row) { quickOpenSymbol(row.dataset.sym); if (isMobile()) setMobileTab('chart'); } };
     box.addEventListener('pointerdown', function (e) {
       if (state.leftSeg !== 'watch') return;
       var row = e.target.closest('.sym-row');
@@ -1063,10 +1063,13 @@ function applyChart(i) {
   /* v3.32 K线修复：图表实例只创建一次，旧版切换周期/币种从不通知图表，
      图表周期冻结在创建时刻（如1d），setData把30m数据擅自聚合成日线，
      只剩十几根、指标全--。每次喂数据前先同步周期与币种。 */
-  try { if (inst.setPeriod) inst.setPeriod(i === 0 ? state.period : state.subPeriods[i - 1]); } catch (e) {}
-  try { if (inst.setSymbolInfo) inst.setSymbolInfo({ symbol: i === 0 ? state.symbol : state.subSymbols[i - 1],
-    interval: i === 0 ? state.period : state.subPeriods[i - 1] }); } catch (e) {}
-  try { inst.setData(d.candles || [], i === 0 ? filteredMarkers().concat(aiMk, liveMk) : (d.markers || [])); } catch (e) {}
+  try { if (inst.setPeriod) inst.setPeriod(i === 0 ? state.mainPeriod : state.subPeriods[i - 1]); } catch (e) {}
+  try { if (inst.setSymbolInfo) inst.setSymbolInfo({ symbol: i === 0 ? state.mainSymbol : state.subSymbols[i - 1],
+    interval: i === 0 ? state.mainPeriod : state.subPeriods[i - 1] }); } catch (e) {}
+  try { var subMk = i === 0 ? [] : (window.CRAnalysis.chartTimingMarkers
+      ? CRAnalysis.chartTimingMarkers(d.candles || [], { density: state.kopt.density, threshold: state.kopt.threshold }) : []);
+    inst.setData(d.candles || [], i === 0 ? filteredMarkers().concat(aiMk, liveMk)
+      : subMk.concat((state.subSymbols[i-1] === state.symbol) ? filteredMarkers() : [])); } catch (e) {}
   try { if (inst.setIndicators) inst.setIndicators(state.indicators.slice()); } catch (e) {}
   try { if (inst.setMarkerFilter) inst.setMarkerFilter(state.markerFilter); } catch (e) {}
   if (i === 0) $('markerCnt').textContent = state.markerFilter === 'off' ? '' :
@@ -1076,21 +1079,34 @@ function applyChart(i) {
     '  开 ' + fmtPrice(last.open) + '  高 ' + fmtPrice(last.high) + '  低 ' + fmtPrice(last.low) +
     '  收 ' + fmtPrice(last.close) + '  量 ' + fmtQty(last.volume) + '   ·   滚轮缩放 / 拖动平移 / 双击复位';
 }
-var chartLoadSeq = [0, 0, 0, 0];
+var chartLoadSeq = [0,0,0,0,0,0];
+var chartCache = {}, chartInflight = {}; /* v3.46 多图共用缓存+请求合并：同币同周期30秒内不重复请求 */
 async function loadChart(i) {
   var seq = ++chartLoadSeq[i]; /* v3.32 长运行/快速切币：旧请求晚回不许覆盖新图 */
-  var sym = i === 0 ? state.symbol : state.subSymbols[i - 1];
-  var per = i === 0 ? state.period : state.subPeriods[i - 1];
+  var sym = i === 0 ? state.mainSymbol : state.subSymbols[i - 1];
+  var per = i === 0 ? state.mainPeriod : state.subPeriods[i - 1];
   var st = $('chartState' + (i + 1));
   var had = state.chartData[i].candles && state.chartData[i].candles.length;
   if (!had) { st.innerHTML = '<div class="chart-loading"><p>正在获取 ' + esc(sym) + ' ' + esc(per) +
     ' K线（多交易所自动补位）…</p><div style="width:70%">' + skeleton(6) + '</div></div>';
     st.classList.add('show'); }
   var hint = state.tickers[sym] && state.tickers[sym].source;
-  var raw = await safe(function () { return API.getKlines(sym, per, 500, { source: hint }); }, null);
+  var ck = sym + '|' + per, cc = chartCache[ck];
+  if (cc && cc.raw) { var _c0 = normCandles(cc.raw);
+    if (_c0.length) { state.chartData[i].candles = _c0; applyChart(i);
+      st.classList.remove('show'); } } /* 先出缓存图再刷新，不白屏打转 */
+  var raw;
+  if (cc && Date.now() - cc.at < 30000) raw = cc.raw;
+  else {
+    if (!chartInflight[ck]) chartInflight[ck] = safe(function () {
+      return API.getKlines(sym, per, 500, { source: hint }); }, null)
+      .then(function (r) { delete chartInflight[ck];
+        if (r) chartCache[ck] = { at: Date.now(), raw: r }; return r; });
+    raw = await chartInflight[ck];
+  }
   var candles = normCandles(raw);
   if (seq !== chartLoadSeq[i]) return;
-  if (i === 0 && sym !== state.symbol) return;
+  if (i === 0 && sym !== state.mainSymbol) return;
   if (!candles.length) {
     var msg = (raw && raw.message) || (sym + ' K线获取失败：各交易所均无数据或网络受限。');
     if (had) { st.innerHTML = '<div class="chart-error"><p>' + esc(msg) +
@@ -1121,7 +1137,7 @@ async function loadChart(i) {
     else if (state.klineSource) $('ohlcReadout').textContent += ' · K线来源 ' + state.klineSource;
     if (state.bottomTab === 'klineopt') renderKlineOpt();
     var mk = await safe(function () { return SM.markers(sym, state.markerLimit || 1000); }, null);
-    if (sym !== state.symbol) return;
+    if (sym !== state.mainSymbol) return;
     state.markers = Array.isArray(mk) ? mk : (mk && pick(mk, ['markers', 'data', 'list'])) || [];
     applyChart(0); liveSignalTick((state.tickers[sym] || {}).price, true);
     processSmartOpenAlerts(state.markers, sym); /* v3.32 新开多/开空提醒（去重） */
@@ -1130,26 +1146,140 @@ async function loadChart(i) {
   }
 }
 function setLayout(n) {
+  if (window.innerWidth <= 768 && n > 2) n = 2; /* 手机只单/双图上下排 */
   state.layout = n; persist();
-  $('layoutSel').value = String(n);
+  if ([1,2,4,6].indexOf(n) >= 0) $('layoutSel').value = String(n);
   var wrap = $('chartWrap');
-  wrap.classList.toggle('dual', n === 2); wrap.classList.toggle('quad', n === 4);
-  for (var i = 1; i < 4; i++) $('chartCell' + (i + 1)).hidden = i >= n;
+  wrap.classList.toggle('dual', n === 2); wrap.classList.toggle('tri', n === 3);
+  wrap.classList.toggle('quad', n === 4); wrap.classList.toggle('five', n === 5);
+  wrap.classList.toggle('six', n === 6);
+  for (var i = 1; i < 6; i++) { var c = $('chartCell' + (i + 1)); if (c) c.hidden = i >= n; }
+  fillSubSelects(); updateCellTags();
   requestAnimationFrame(function () {
     for (var i = 0; i < n; i++) { var inst = ensureChart(i);
       try { if (inst.resize) inst.resize(); } catch (e) {} applyChart(i); }
     for (var j = 1; j < n; j++) loadChart(j);
   });
 }
-function fillSubSelects() {
-  var syms = Array.from(new Set(state.watchlist.concat(state.tickerList.slice(0, 40).map(function (t) { return t.symbol; }), state.subSymbols)));
-  [['dualSymbol', 0], ['sym3', 1], ['sym4', 2]].forEach(function (pair) {
-    var el = $(pair[0]); if (!el) return;
-    el.innerHTML = syms.map(function (s) { return '<option' + (s === state.subSymbols[pair[1]] ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
+function updateCellTags() {
+  for (var i = 1; i < 6; i++) {
+    var sym = state.subSymbols[i - 1], t = state.tickers[sym];
+    var px = $('cellPx' + (i + 1));
+    if (px) px.textContent = t ? fmtPrice(t.price) + ' ' + fmtPct(t.change) : '';
+    var cell = $('chartCell' + (i + 1));
+    if (cell) cell.classList.toggle('active', state.activeChart === i);
+  }
+  var c0 = $('chartCell1'); if (c0) c0.classList.toggle('active', state.activeChart === 0);
+  var tag1 = $('chartTag1'); if (tag1) tag1.textContent = state.mainSymbol + ' · ' + state.mainPeriod;
+  renderOpenTabs();
+}
+function renderOpenTabs() {
+  var box = $('openTabs'); if (!box) return;
+  box.innerHTML = state.openTabs.map(function (sym) {
+    return '<button class="open-tab' + (sym === state.symbol ? ' on' : '') +
+      '" data-tab="' + esc(sym) + '">' + esc(sym) +
+      '<span class="x" data-tabclose="' + esc(sym) + '">×</span></button>'; }).join('');
+  box.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function (e) {
+    if (e.target.dataset.tabclose) return; quickOpenSymbol(b.dataset.tab); }; });
+  box.querySelectorAll('[data-tabclose]').forEach(function (x) { x.onclick = function (e) {
+    e.stopPropagation(); state.openTabs = state.openTabs.filter(function (y) {
+      return y !== x.dataset.tabclose; }); persist(); renderOpenTabs(); }; });
+}
+function quickOpenSymbol(sym) { /* 币安式点击快速查看：换当前版块，其他版块不变 */
+  sym = String(sym || '').toUpperCase(); if (!sym) return;
+  if (state.openTabs.indexOf(sym) < 0) state.openTabs.push(sym);
+  if (state.layout > 1 && state.activeChart > 0) {
+    state.subSymbols[state.activeChart - 1] = sym; state.symbol = sym;
+    state.chartData[state.activeChart] = {}; persist(); fillSubSelects();
+    updateCellTags(); renderOpenTabs(); loadChart(state.activeChart);
+  } else { persist(); renderOpenTabs(); selectSymbol(sym); }
+  prefetchCharts();
+}
+function prefetchCharts() { /* 常用币预取：错峰300ms，复用缓存/合并，不打风暴 */
+  state.watchlist.slice(0, 8).forEach(function (sym, idx) {
+    var ck = sym + '|' + state.period;
+    if (chartCache[ck] && Date.now() - chartCache[ck].at < 30000) return;
+    setTimeout(function () {
+      if (chartInflight[ck]) return;
+      chartInflight[ck] = safe(function () { return API.getKlines(sym, state.period, 500, {}); }, null)
+        .then(function (r) { delete chartInflight[ck];
+          if (r) chartCache[ck] = { at: Date.now(), raw: r }; return r; });
+    }, idx * 300);
   });
-  [['dualPeriod', 0], ['per3', 1], ['per4', 2]].forEach(function (pair) {
+}
+function activateCell(i) { /* 点版块设当前：Amani/监控此币跟随 */
+  state.activeChart = i;
+  if (i > 0) { state.symbol = state.subSymbols[i - 1]; state.period = state.subPeriods[i - 1]; }
+  persist(); updateCellTags();
+}
+function addChartSymbol(sym) { /* 点+添加另一种币：原图保留，新版块并排 */
+  var max = window.innerWidth <= 768 ? 2 : 6;
+  if (state.layout >= max) { toast('最多同时看 ' + max + ' 个币，先点 × 关掉一个再添加'); return false; }
+  var idx = state.layout; /* 新版块下标 */
+  state.subSymbols[idx - 1] = sym; state.subPeriods[idx - 1] = state.period || '1h';
+  state.chartData[idx] = {}; state.activeChart = idx; state.symbol = sym;
+  if (state.openTabs.indexOf(sym) < 0) state.openTabs.push(sym);
+  persist(); setLayout(idx + 1); toast('已添加 ' + sym + ' 并排显示，原图保留');
+  return true;
+}
+function closeChartCell(i) {
+  if (i <= 0 || state.layout <= 1) return;
+  state.subSymbols.splice(i - 1, 1); state.subSymbols.push('ETH');
+  state.subPeriods.splice(i - 1, 1); state.subPeriods.push('1h');
+  state.chartData.splice(i, 1); state.chartData.push({});
+  state.activeChart = 0; state.symbol = state.mainSymbol; state.period = state.mainPeriod;
+  persist(); setLayout(state.layout - 1);
+  for (var j = 1; j < state.layout; j++) loadChart(j);
+}
+function renderPicker(q) {
+  q = String(q || '').trim().toUpperCase();
+  var strong = state.tickerList.slice().sort(function (a, b) {
+    return Math.abs(b.change || 0) - Math.abs(a.change || 0); }).map(function (t) { return t.symbol; });
+  var list = Array.from(new Set(state.watchlist.concat(strong,
+    state.tickerList.map(function (t) { return t.symbol; }))))
+    .filter(function (x) { return !q || x.indexOf(q) >= 0; }).slice(0, 30);
+  $('pickerList').innerHTML = list.map(function (sym) {
+    var t = state.tickers[sym] || {};
+    return '<button class="picker-row" data-pick="' + esc(sym) + '"><b>' + esc(sym) +
+      '</b><span class="num">' + fmtPrice(t.price) + ' ' + fmtPct(t.change) + '</span></button>';
+  }).join('') || '<p class="muted">没找到，换个字母试试</p>';
+  $$('#pickerList [data-pick]').forEach(function (b) { b.onclick = function () {
+    if (addChartSymbol(b.dataset.pick)) $('addChartPicker').hidden = true; }; });
+}
+function openAddPicker() {
+  var max = window.innerWidth <= 768 ? 2 : 6;
+  if (state.layout >= max) { toast('最多同时看 ' + max + ' 个币，先点 × 关掉一个再添加'); return; }
+  $('addChartPicker').hidden = false; renderPicker('');
+  var inp = $('pickerSearch'); inp.value = ''; inp.focus();
+}
+function presetSameCoin() {
+  var sym = state.symbol;
+  state.subSymbols = [sym, sym, sym, state.subSymbols[3], state.subSymbols[4]];
+  state.period = '15m'; state.mainSymbol = sym; state.mainPeriod = '15m'; state.subPeriods = ['1h', '4h', '1d', state.subPeriods[3], state.subPeriods[4]];
+  state.chartData = [{},{},{},{},{},{}]; persist(); setLayout(4); loadChart(0);
+  toast(sym + ' 同币四周期：15m/1h/4h/1d');
+}
+function presetMainCoins() {
+  var strong = state.tickerList.slice().sort(function (a, b) {
+    return Math.abs(b.change || 0) - Math.abs(a.change || 0); })
+    .map(function (t) { return t.symbol; })
+    .filter(function (x) { return ['BTC','ETH','SOL'].indexOf(x) < 0; })[0] || 'DOGE';
+  state.symbol = 'BTC'; state.mainSymbol = 'BTC'; state.subSymbols = ['ETH', 'SOL', strong, state.subSymbols[3], state.subSymbols[4]];
+  state.chartData = [{},{},{},{},{},{}]; persist(); setLayout(4); loadChart(0);
+  toast('主流四币：BTC/ETH/SOL/' + strong);
+}
+function fillSubSelects() {
+  var syms = Array.from(new Set(state.watchlist.concat(
+    state.tickerList.map(function (t) { return t.symbol; }), state.subSymbols)));
+  var dl = $('symDatalist');
+  if (dl) dl.innerHTML = syms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+  [['dualSymbol', 0], ['sym3', 1], ['sym4', 2], ['sym5', 3], ['sym6', 4]].forEach(function (pair) {
+    var el = $(pair[0]); if (el && document.activeElement !== el) el.value = state.subSymbols[pair[1]] || '';
+  });
+  [['dualPeriod', 0], ['per3', 1], ['per4', 2], ['per5', 3], ['per6', 4]].forEach(function (pair) {
     var el = $(pair[0]); if (!el) return;
-    el.innerHTML = PERIODS.map(function (p) { return '<option' + (p === state.subPeriods[pair[1]] ? ' selected' : '') + '>' + p + '</option>'; }).join('');
+    el.innerHTML = PERIODS.map(function (pp) { return '<option' +
+      (pp === state.subPeriods[pair[1]] ? ' selected' : '') + '>' + pp + '</option>'; }).join('');
   });
 }
 
@@ -3977,7 +4107,7 @@ function renderMine() {
 async function selectSymbol(sym) {
   sym = String(sym || '').toUpperCase().replace(/[-_/]?USDT?$/i, '');
   if (!sym || sym === state.symbol && state.candles.length) { if (sym) { renderHeader(); } }
-  state.symbol = sym; try { if (window.CRData && CRData.setFocusSymbol) CRData.setFocusSymbol(sym, state.interval||'1m'); } catch(e) {} state.deriv = null; state.consensus = null; state.trades = []; state.book = null;
+  state.symbol = sym; state.mainSymbol = sym; state.activeChart = 0; try { if (window.CRData && CRData.setFocusSymbol) CRData.setFocusSymbol(sym, state.interval||'1m'); } catch(e) {} state.deriv = null; state.consensus = null; state.trades = []; state.book = null;
   state.chartData[0] = {}; state.liveMarker = null; state.liveSignal = null;
   if (liveTracker) liveTracker.reset(); liveLower = { at: 0, period: '', signal: null, resonance: null };
   renderLiveSigBar(null); persist(); renderCoinMonitor();
@@ -3987,12 +4117,12 @@ async function selectSymbol(sym) {
   buildNews(); renderBrief(); renderAnomalies();
 }
 function setPeriod(p) {
-  state.period = p; state.liveMarker = null; state.liveSignal = null;
+  state.period = p; if (state.activeChart === 0) state.mainPeriod = p; else state.subPeriods[state.activeChart - 1] = p; state.liveMarker = null; state.liveSignal = null;
   if (liveTracker) liveTracker.reset(); liveLower = { at: 0, period: '', signal: null, resonance: null };
   renderLiveSigBar(null); persist();
   $$('#periodTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.period === p); });
-  $('chartTag1').textContent = state.symbol + ' · ' + p; renderCoinMonitor();
-  loadChart(0);
+  $('chartTag1').textContent = state.mainSymbol + ' · ' + state.mainPeriod; renderCoinMonitor();
+  loadChart(state.activeChart || 0);
 }
 
 /* ── 搜索添加任意币 + 输入法组字守卫 ──
@@ -5094,10 +5224,38 @@ function bindEvents() {
   $('markerLimit').value = String(state.markerLimit);
   $('markerLimit').onchange = function (e) { state.markerLimit = Number(e.target.value); persist(); loadChart(0); };
   $('layoutSel').onchange = function (e) { setLayout(Number(e.target.value)); };
-  [['dualSymbol', 0], ['sym3', 1], ['sym4', 2]].forEach(function (pair) {
-    $(pair[0]).onchange = function (e) { state.subSymbols[pair[1]] = e.target.value; persist();
-      state.chartData[pair[1] + 1] = {}; loadChart(pair[1] + 1); }; });
-  [['dualPeriod', 0], ['per3', 1], ['per4', 2]].forEach(function (pair) {
+  onEl('btnPresetSame', presetSameCoin);
+  onEl('btnAddChart', openAddPicker);
+  $$('[data-addchart]').forEach(function (b) { b.onclick = function (e) {
+    e.stopPropagation(); openAddPicker(); }; });
+  $$('[data-closecell]').forEach(function (b) { b.onclick = function (e) {
+    e.stopPropagation(); closeChartCell(Number(b.dataset.closecell)); }; });
+  onEl('pickerClose', function () { $('addChartPicker').hidden = true; });
+  var _ps = $('pickerSearch'); if (_ps) _ps.oninput = function () { renderPicker(_ps.value); }; onEl('btnPresetMain', presetMainCoins);
+  onEl('btnBackMulti', function () { $('btnBackMulti').hidden = true;
+    setLayout(state.prevLayout || 4); });
+  $$('[data-expand]').forEach(function (b) { b.onclick = function (e) {
+    e.stopPropagation(); var i = Number(b.dataset.expand);
+    state.prevLayout = state.layout; activateCell(i); setLayout(1);
+    $('btnBackMulti').hidden = false; toast('已放大单图，点「返回多图」回去'); }; });
+  for (var _ci = 0; _ci < 6; _ci++) (function (i) {
+    var cell = $('chartCell' + (i + 1)); if (!cell) return;
+    cell.addEventListener('click', function (e) {
+      if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+      if (state.activeChart !== i) activateCell(i); });
+    cell.addEventListener('dblclick', function (e) {
+      if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+      if (state.layout > 1) { state.prevLayout = state.layout; activateCell(i);
+        setLayout(1); $('btnBackMulti').hidden = false; }
+      else if (state.prevLayout > 1) { $('btnBackMulti').hidden = true;
+        setLayout(state.prevLayout); } });
+  })(_ci);
+  [['dualSymbol', 0], ['sym3', 1], ['sym4', 2], ['sym5', 3], ['sym6', 4]].forEach(function (pair) {
+    var _el = $(pair[0]); if (!_el) return;
+    _el.onchange = function (e) { var v = String(e.target.value || '').trim().toUpperCase();
+      if (!v) return; state.subSymbols[pair[1]] = v; e.target.value = v; persist();
+      state.chartData[pair[1] + 1] = {}; loadChart(pair[1] + 1); updateCellTags(); }; });
+  [['dualPeriod', 0], ['per3', 1], ['per4', 2], ['per5', 3], ['per6', 4]].forEach(function (pair) {
     $(pair[0]).onchange = function (e) { state.subPeriods[pair[1]] = e.target.value; persist();
       loadChart(pair[1] + 1); }; });
   /* 右侧 */
@@ -5304,7 +5462,7 @@ function bindEvents() {
       var i = list.indexOf(state.symbol);
       selectSymbol(list[(i + (k === 'j' ? 1 : -1) + list.length) % list.length]); }
     else if (/^[1-8]$/.test(k)) setPeriod(PERIODS[Number(k) - 1]);
-    else if (k === 'g') setLayout(state.layout === 1 ? 2 : state.layout === 2 ? 4 : 1);
+    else if (k === 'g') setLayout(state.layout === 1 ? 2 : state.layout === 2 ? 4 : state.layout === 4 ? 6 : 1);
     else if (k === 's') setView('smart');
     else if (k === 't') setView('terminal');
     else if (k === 'a') openAgent();

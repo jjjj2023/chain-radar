@@ -256,9 +256,12 @@ button,input,select,textarea{font:inherit}
         <div class="spacer"></div>
         <label class="bar-label">布局
           <select id="layoutSel" title="多图工作区（快捷键 G）">
-            <option value="1">单图</option><option value="2">双图</option><option value="4">四图</option>
+            <option value="1">单图</option><option value="2">双图</option><option value="4">四图</option><option value="6">六图</option>
           </select>
         </label>
+        <button class="bar-btn" id="btnPresetSame" title="当前币15m/1h/4h/1d四图一键铺开">同币四周期</button>
+        <button class="bar-btn" id="btnPresetMain" title="BTC/ETH/SOL/自选强势币四图对比">主流四币</button>
+        <button class="bar-btn" id="btnBackMulti" hidden>返回多图</button>
         <button class="bar-btn" id="btnChartFull" title="K线全屏（安卓自动横屏）"><svg class="ic"><use href="#i-expand"/></svg><span>全屏</span></button>
         <button class="bar-btn" id="btnHotkeys" title="快捷键帮助（?）"><span>快捷键</span></button>
       </div>
@@ -267,29 +270,42 @@ button,input,select,textarea{font:inherit}
       <div class="live-sig-bar" id="liveSigBar" hidden></div>
       <div class="ohlc num" id="ohlcReadout">滚轮缩放 · 拖动平移 · 双击复位；标记为巨鲸/聪明钱开平仓点位</div>
 
+      <div id="openTabs" class="open-tabs" aria-label="已打开币种标签"></div>
       <div id="chartWrap">
         <div class="chart-cell" id="chartCell1">
-          <div class="chart-tag" id="chartTag1">BTC · 1h</div>
+          <div class="chart-tag" id="chartTag1">BTC · 1h</div><button id="btnAddChart" class="add-chart-btn" title="点+添加另一种币的K线并排看">＋</button>
           <div class="chart-el" id="chartEl1"></div>
           <div class="chart-state" id="chartState1"></div>
         </div>
         <div class="chart-cell" id="chartCell2" hidden>
           <div class="chart-tag">
-            <select id="dualSymbol" aria-label="副图币种"></select>
+            <input id="dualSymbol" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="1"><span class="cell-px num" id="cellPx2"></span><button class="cell-close" data-closecell="1" title="关闭这个版块">×</button><button class="cell-expand" data-expand="1" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="dualSymbolSel" aria-label="副图币种"></select>
             <select id="dualPeriod" aria-label="副图周期"></select>
           </div>
           <div class="chart-el" id="chartEl2"></div>
           <div class="chart-state" id="chartState2"></div>
         </div>
         <div class="chart-cell" id="chartCell3" hidden>
-          <div class="chart-tag"><select id="sym3" aria-label="三图币种"></select><select id="per3" aria-label="三图周期"></select></div>
+          <div class="chart-tag"><input id="sym3" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="2"><span class="cell-px num" id="cellPx3"></span><button class="cell-close" data-closecell="2" title="关闭这个版块">×</button><button class="cell-expand" data-expand="2" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="sym3Sel" aria-label="三图币种"></select><select id="per3" aria-label="三图周期"></select></div>
           <div class="chart-el" id="chartEl3"></div><div class="chart-state" id="chartState3"></div>
         </div>
         <div class="chart-cell" id="chartCell4" hidden>
-          <div class="chart-tag"><select id="sym4" aria-label="四图币种"></select><select id="per4" aria-label="四图周期"></select></div>
+          <div class="chart-tag"><input id="sym4" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="3"><span class="cell-px num" id="cellPx4"></span><button class="cell-close" data-closecell="3" title="关闭这个版块">×</button><button class="cell-expand" data-expand="3" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="sym4Sel" aria-label="四图币种"></select><select id="per4" aria-label="四图周期"></select></div>
           <div class="chart-el" id="chartEl4"></div><div class="chart-state" id="chartState4"></div>
         </div>
+        <div class="chart-cell" id="chartCell5" hidden>
+          <div class="chart-tag"><input id="sym5" list="symDatalist" size="7" placeholder="输字母搜币" data-syminput="4"><span class="cell-px num" id="cellPx5"></span><button class="cell-close" data-closecell="4" title="关闭这个版块">×</button><button class="cell-expand" data-expand="4" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select id="per5" aria-label="五图周期"></select></div>
+          <div class="chart-el" id="chartEl5"></div><div class="chart-state" id="chartState5"></div>
+        </div>
+        <div class="chart-cell" id="chartCell6" hidden>
+          <div class="chart-tag"><input id="sym6" list="symDatalist" size="7" placeholder="输字母搜币" data-syminput="5"><span class="cell-px num" id="cellPx6"></span><button class="cell-close" data-closecell="5" title="关闭这个版块">×</button><button class="cell-expand" data-expand="5" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select id="per6" aria-label="六图周期"></select></div>
+          <div class="chart-el" id="chartEl6"></div><div class="chart-state" id="chartState6"></div>
+        </div>
       </div>
+      <datalist id="symDatalist"></datalist>
+      <div id="addChartPicker" hidden><div class="picker-head"><b>添加一种币并排看</b><button id="pickerClose">×</button></div>
+      <input id="pickerSearch" placeholder="输一个字母搜币，如 E" autocomplete="off">
+      <div id="pickerList"></div></div>
       <div id="chartDragHandle" title="上下拖动调节K线高度，双击恢复最大" role="separator" aria-orientation="horizontal"><span></span></div>
     </section>
 

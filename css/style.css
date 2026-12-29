@@ -1218,3 +1218,25 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 #updateBar[hidden]{display:none}
 #updateBar b{color:var(--accent)}
 #updateBar .ub-notes{color:var(--muted);flex:1;min-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* v3.46 多K线版块 */
+#chartWrap.six{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr}
+.chart-cell.active{outline:2px solid var(--accent,#f90);outline-offset:-2px}
+.chart-tag input{background:transparent;border:0;color:inherit;font-weight:700;width:64px;text-transform:uppercase}
+.cell-expand{background:transparent;border:0;color:inherit;cursor:pointer}
+@media (max-width:768px){#chartWrap.dual{grid-template-columns:1fr;grid-template-rows:1fr 1fr}#chartWrap.quad,#chartWrap.six{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+
+.open-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin}
+.open-tab{flex:none;display:flex;gap:6px;align-items:center;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text2);cursor:pointer;font-weight:700}
+.open-tab.on{color:#111;background:var(--accent,#f90)}
+.open-tab .x{opacity:.7}
+
+.add-chart-btn{position:absolute;top:34px;left:10px;z-index:5;width:34px;height:34px;border-radius:50%;border:0;background:var(--accent,#f90);color:#111;font-size:22px;font-weight:900;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.chart-tag .add-chart-btn.sm{position:static;width:24px;height:24px;font-size:16px}
+.cell-close{background:transparent;border:0;color:inherit;cursor:pointer;font-size:16px}
+#chartWrap.tri{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+#chartWrap.five{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr}
+#addChartPicker{position:absolute;z-index:30;top:80px;left:50%;transform:translateX(-50%);width:min(420px,92vw);max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#addChartPicker input{width:100%;padding:10px;margin:8px 0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px}
+.picker-head{display:flex;justify-content:space-between;align-items:center}
+.picker-row{display:flex;justify-content:space-between;width:100%;padding:10px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;text-align:left}
