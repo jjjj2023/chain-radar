@@ -51,7 +51,7 @@ ok('启动瘦身截断旧日志/缓存且重要数据不丢', () => {
   const cons = {}; for (let i = 0; i < 80; i++) cons['C' + i] = { updatedAt: i, score: 1, blob: 'y'.repeat(2000) };
   st.setItem('chainradar.consensusCache.v1', JSON.stringify(cons));
   const before = G.usage(st).total;
-  const freed = G.slim(st);
+  const freed = G.slim(st, 'auto'); /* v3.52 默认无限制，本项测自动清理口径 */
   const after = G.usage(st).total;
   console.log('  灌满模拟占用 ' + G.fmtBytes(before) + ' → 瘦身后 ' + G.fmtBytes(after) +
     '（释放 ' + G.fmtBytes(freed) + '）');
@@ -132,7 +132,7 @@ ok('各模块源头上限已下调', () => {
   assert.ok(/idx\.length > 12/.test(read('js/data.js')));
   assert.ok(read('index.html').indexOf('js/storage-guard.js') <
     read('index.html').indexOf('js/analysis.js'), '守卫必须最先加载');
-  assert.ok(/日志占用/.test(read('js/app.js')) && /一键清理日志与缓存/.test(read('js/app.js')));
+  assert.ok(/日志占用/.test(read('js/app.js')) && /删除旧日志/.test(read('js/app.js')) && /清空日志/.test(read('js/app.js')));
 });
 
 console.log('test-v349: ' + n + ' passed');

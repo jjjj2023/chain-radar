@@ -1,4 +1,4 @@
-/* v3.50 多图删除入口测试 */
+/* v3.52 多图删除入口测试 */
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const html=read('index.html'),css=read('css/style.css'),app=read('js/app.js'),chart=read('js/chart.js');
@@ -32,7 +32,7 @@ ok('标题不压字/小图指标收起/标记避让标题',()=>{
   assert.ok(chart.includes("layout.plotW < 430 ? 'MACD'"));
   assert.ok(chart.includes('opts.paneY + 50'));
 });
-ok('版本v3.50',()=>{assert.ok(html.includes('v3.50'));assert.ok(app.includes("version: '3.50'"));});
+ok('版本v3.52',()=>{assert.ok(html.includes('v3.52'));assert.ok(app.includes("version: '3.52'"));});
 console.log('test-v350: '+n+' passed');
 ok('提示改侧边胶囊/小卡堆叠',()=>{
   assert.ok(app.includes('ensureSideStack'));
