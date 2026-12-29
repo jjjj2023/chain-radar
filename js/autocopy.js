@@ -27,6 +27,14 @@
 (function (global) {
 'use strict';
 
+  /* v3.51 日志保留档位上限：无限制=Infinity，大容量=×4，自动清理=原上限 */
+  function logCap(base) {
+    try {
+      var G = global.CRStorageGuard;
+      if (G && typeof localStorage !== 'undefined') return G.capFor(base, G.getMode(localStorage));
+    } catch (e) {}
+    return base;
+  }
 /* ================= 基础：存储（浏览器 localStorage / Node 内存兜底） ================= */
 var LS = 'chainradar.copytrade.v2', LOGK = 'chainradar.copytrade.log.v2',
     CREDK = 'chainradar.copytrade.cred.v2', ALERTK = 'chainradar.copytrade.alerts.v2';
@@ -227,10 +235,10 @@ function pruneSeenSignals(windowMs) {
 
 function persist() {
   /* localStorage 配额保护：历史/曲线/日志设高上限（模拟单本身不限量进单） */
-  if (S.paper.history.length > 800) S.paper.history = S.paper.history.slice(-800); /* v3.50 日志轮转上限 */
-  if (S.paper.equityCurve.length > 500) S.paper.equityCurve = S.paper.equityCurve.slice(-500);
-  if (S.auto.history.length > 800) S.auto.history = S.auto.history.slice(-800);
-  if (S.manual && S.manual.history.length > 800) S.manual.history = S.manual.history.slice(-800);
+  if (S.paper.history.length > logCap(800)) S.paper.history = S.paper.history.slice(-logCap(800)); /* v3.51 日志轮转上限 */
+  if (S.paper.equityCurve.length > logCap(500)) S.paper.equityCurve = S.paper.equityCurve.slice(-logCap(500));
+  if (S.auto.history.length > logCap(800)) S.auto.history = S.auto.history.slice(-logCap(800));
+  if (S.manual && S.manual.history.length > logCap(800)) S.manual.history = S.manual.history.slice(-logCap(800));
   save(LS, S);
 }
 
@@ -247,7 +255,7 @@ function log(type, msg, extra) {
   var ts = now();
   var entry = { t: ts, time: ts, type: type, msg: msg, extra: extra || null };
   logs.unshift(entry);
-  save(LOGK, logs.slice(0, 300));
+  save(LOGK, logs.slice(0, logCap(300)));
   emit('log', entry);
   renderLog();
   return entry;

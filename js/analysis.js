@@ -5,11 +5,19 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.50';
+  var VERSION = '3.52';
   var BUG_KEY = 'chainradar.bugs.v1';
-  var MAX_GROUPS = 120; /* v3.50 */          // 去重后的问题组上限，防爆
+  var MAX_GROUPS = 120; /* v3.51 */          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
 
+  /* v3.51 日志保留档位上限：无限制=Infinity，大容量=×4，自动清理=原上限 */
+  function logCap(base) {
+    try {
+      var G = global.CRStorageGuard;
+      if (G && typeof localStorage !== 'undefined') return G.capFor(base, G.getMode(localStorage));
+    } catch (e) {}
+    return base;
+  }
   function num(v) { if (v == null || v === '') return null; var n = Number(v); return isFinite(n) ? n : null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -105,7 +113,7 @@
     if (FIXED_ISSUES[i].pattern.test(g.message + ' ' + (g.stack || ''))) return FIXED_ISSUES[i]; return null; }
   function createBugStore(storage, opts) {
     opts = opts || {};
-    var maxGroups = opts.maxGroups || MAX_GROUPS;
+    var maxGroups = opts.maxGroups || logCap(MAX_GROUPS);
     var groups = [], archived = [];
     try { var raw = storage.getItem(BUG_KEY); if (raw) groups = JSON.parse(raw) || []; } catch (e) { groups = []; }
     if (!Array.isArray(groups)) groups = [];
@@ -871,7 +879,7 @@
           return origFetch.apply(this, arguments).then(function (res) {
             var dt = Date.now() - t0;
             if (res && !res.ok) {
-              /* v3.50：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
+              /* v3.51：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
               if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
                 res.clone().json().then(function (j) {
                   if (Number(j && j.code) !== -1121) store.record({ kind: 'api', module: '网络',
@@ -900,7 +908,7 @@
       tries++;
       if (window.CRWS && window.CRWS.on) {
         clearInterval(timer);
-        var lastState = {}, lastLogAt = {}; /* v3.50 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
+        var lastState = {}, lastLogAt = {}; /* v3.51 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
         window.CRWS.on('status', function (ev) {
           if (!ev) return;
           var key = ev.source || 'ws';
@@ -1296,10 +1304,10 @@
         entry: pos.entry, exit: price, amountUsd: pos.amountUsd, leverage: pos.leverage,
         openAt: pos.openAt, closeAt: at, holdMs: at - pos.openAt, pnl: Math.round(pnl * 100) / 100,
         reason: reason };
-      st.trades.push(rec); if (st.trades.length > 800) st.trades = st.trades.slice(-800);
+      st.trades.push(rec); if (st.trades.length > logCap(800)) st.trades = st.trades.slice(-logCap(800));
       st.equity = Math.round((st.equity + pnl) * 100) / 100;
       if (st.equity > st.peak) st.peak = st.equity;
-      st.curve.push({ t: at, equity: st.equity }); if (st.curve.length > 500) st.curve = st.curve.slice(-500);
+      st.curve.push({ t: at, equity: st.equity }); if (st.curve.length > logCap(500)) st.curve = st.curve.slice(-logCap(500));
       st.positions = st.positions.filter(function (x) { return x !== pos; });
       return rec;
     }
@@ -1428,7 +1436,7 @@
               strength: x.ai.strength, price: x.t.price,
               note: '影子对照（旧追涨评分，未下单）' };
             st.shadowLog.push(rec);
-            if (st.shadowLog.length > 200) st.shadowLog = st.shadowLog.slice(-200);
+            if (st.shadowLog.length > logCap(200)) st.shadowLog = st.shadowLog.slice(-logCap(200));
             events.push({ type: 'shadow', shadow: rec });
           });
           if (events.length) saveSt();
@@ -1516,7 +1524,7 @@
           winRate: tr.length ? Math.round(wins.length / tr.length * 1000) / 10 : 0,
           totalPnl: Math.round(tr.reduce(function (a, x) { return a + x.pnl; }, 0) * 100) / 100,
           profitFactor: grossLoss > 0 ? Math.round(grossWin / grossLoss * 100) / 100 : (grossWin > 0 ? null : 0),
-          maxDrawdownPct: Math.round(maxDD * 100) / 100, equity: st.equity, curve: st.curve.slice(),
+          maxDrawdownPct: Math.round(maxDD * 100) / 100, equity: st.equity, curve: (st.curve || []).slice(),
           bySymbol: group(function (x) { return x.symbol; }),
           byDirection: group(function (x) { return x.direction; }),
           shadowCount: (st.shadowLog || []).length,
