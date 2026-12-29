@@ -1,0 +1,13 @@
+const fs=require('fs'),assert=require('assert'),path=require('path');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const app=fs.readFileSync(path.join(root,'js/app.js'),'utf8');
+const manifest=fs.readFileSync(path.join(root,'android/AndroidManifest.xml'),'utf8');
+let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok -',name)};
+ok('打开自动执行自动模拟',()=>{assert.ok(app.includes('autoStartAutoSim();'));assert.ok(app.includes("cm.auto.start({ mode: 'paper' })"))});
+ok('手动关过不自动开',()=>{assert.ok(app.includes('chainradar.autoSim.manualOff'));assert.ok(app.includes("localStorage.setItem('chainradar.autoSim.manualOff', '1')"))});
+ok('断网提示30分钟最多一次',()=>{assert.ok(app.includes('30 * 60 * 1000'));assert.ok(app.includes('可能与VPN有关'));assert.ok(app.includes('netToast();'))});
+ok('同文案toast去重',()=>{assert.ok(app.includes('toast._last === msg'))});
+ok('含自动更新与筛选修复',()=>{assert.ok(app.includes('checkForUpdate'));assert.ok(app.includes('hideNeutralResetV343'))});
+ok('版本v3.45',()=>{assert.ok(html.includes('ver-badge">v3.45'));assert.ok(manifest.includes('android:versionName="3.45"')&&manifest.includes('android:versionCode="49"'));assert.ok(app.includes("APP_VERSION = '3.45'"))});
+console.log(`test-v345: ${n} passed`);

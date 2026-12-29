@@ -1172,3 +1172,49 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 .aim-ms{float:right;color:var(--muted);font-size:11px}
 .aim-actions{font-size:12.5px;line-height:1.65;margin:9px 0 0}
 @media(max-width:768px){.ai-manager{max-height:36dvh;margin:8px 8px 0;padding:10px}.aim-grid{grid-template-columns:1fr}.aim-controls button{flex:1}}
+
+/* v3.45 AI回答单独大板块：最新回答置顶固定，调度中心折叠不挡回答 */
+.ai-answer-board{flex:1;min-height:0;display:flex;flex-direction:column;margin:10px 12px 0;border:2px solid #f59e0b;border-radius:14px;background:linear-gradient(180deg,rgba(245,158,11,.16),var(--panel2));overflow:hidden}
+.aab-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 8px}
+.aab-head h3{margin:0;font-size:20px;color:#fbbf24}
+.aab-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+.aab-head button{flex:none;min-height:44px;padding:0 16px;font-weight:800}
+.agent-latest-answer{flex:none;max-height:44dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:0 12px 10px;padding:14px;border:2px solid rgba(245,158,11,.8);border-radius:12px;background:var(--panel);font-size:15px;line-height:1.7;scroll-margin-top:12px}
+.agent-latest-answer.aab-flash{animation:aabFlash 1.2s ease-out}
+@keyframes aabFlash{0%{box-shadow:0 0 0 4px rgba(245,158,11,.75)}100%{box-shadow:0 0 0 0 rgba(245,158,11,0)}}
+.aab-label{font-weight:900;color:#fbbf24;font-size:16px;margin-bottom:6px}
+.aab-question{margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.14);font-weight:700;white-space:pre-wrap;word-break:break-word}
+.aab-text{white-space:pre-wrap;word-break:break-word}
+.aab-meta{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border2);font-size:11.5px;color:var(--muted)}
+.aab-history-head{flex:none;padding:0 14px 6px;font-size:12.5px;font-weight:800;color:var(--muted)}
+#agentDrawer.amani-panel .ai-answer-board .agent-chat{flex:1;min-height:84px;overflow-y:auto;padding:4px 12px 12px}
+#agentDrawer.amani-panel .agent-quick{flex:none;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:8px 12px 2px}
+#agentDrawer.amani-panel .agent-quick button{flex:none;min-height:38px}
+.ai-manager-details{flex:none;margin:8px 12px 0;border:1px solid var(--border);border-radius:12px;background:var(--panel2)}
+.ai-manager-details summary{cursor:pointer;padding:11px 13px;font-weight:800;color:var(--text2)}
+.ai-manager-details .ai-manager{margin:0 10px 10px;max-height:42dvh}
+@media(max-width:768px){
+ .ai-answer-board{margin:8px 8px 0}
+ .aab-head{padding:10px 11px 7px}.aab-head h3{font-size:19px}.aab-head p{font-size:12px}
+ .agent-latest-answer{margin:0 9px 9px;padding:12px;max-height:40dvh;font-size:15px}
+ .agent-status{gap:7px;padding:6px 10px}
+ .ai-manager-details{margin:7px 8px 0}
+}
+/* v3.45 手机端回答板块防挤扁：固定高度，配置区下滚，不压缩回答 */
+#agentDrawer.amani-panel{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ai-answer-board{flex:none;height:min(560px,58dvh);min-height:320px}
+.agent-latest-answer{flex:1;min-height:0;max-height:none}
+#agentDrawer.amani-panel .ai-answer-board .agent-chat{flex:none;height:110px;min-height:0}
+@media(max-width:768px){
+ .agent-status>*:not(.auto-model-toggle):not(#autoModelState){display:none}
+ .ai-answer-board{height:300px;min-height:300px}
+ .aab-head{padding:8px 11px 6px}.aab-head p{display:none}
+ .aab-history-head{display:none}
+ #agentDrawer.amani-panel .ai-answer-board .agent-chat{height:58px;padding-top:2px}
+}
+
+/* v3.45 软件内自动更新横幅 */
+#updateBar{position:fixed;top:78px;left:0;right:0;z-index:1200;box-shadow:0 6px 24px rgba(0,0,0,.45);display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 14px;background:linear-gradient(90deg,#3a2a05,#1c1607);border-bottom:1px solid var(--accent);color:var(--text);font-size:13.5px}
+#updateBar[hidden]{display:none}
+#updateBar b{color:var(--accent)}
+#updateBar .ub-notes{color:var(--muted);flex:1;min-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* v3.32 K线周期同步/错周期拒绝/模型中心配置推荐/国内外优选源/长运行封顶 */
+/* v3.35 K线周期同步/错周期拒绝/模型中心配置推荐/国内外优选源/长运行封顶 */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -35,7 +35,7 @@ ok(M.estimateVram('Intel UHD Graphics') === 0, '核显识别0');
 ok(M.estimateVram('Unknown GPU XYZ') === null, '未知显卡不编造');
 const hi = M.recommend({ isDesktop: true, ramGB: 16, vramGB: 11, cores: 8 });
 ok(hi.tier === '高配独显' && hi.picks.includes('kronos-base') &&
-   hi.picks.includes('chronos-2') && hi.picks.includes('qwen3-4b'), '1080Ti推荐全套');
+   hi.picks.includes('chronos-2') && hi.picks.includes('qwen3-4b-uncensored'), '1080Ti推荐全套');
 const mid = M.recommend({ isDesktop: true, ramGB: 16, vramGB: 0 });
 ok(mid.picks.includes('kronos-small') && !mid.picks.includes('kronos-base'), '无独显推荐small');
 const low = M.recommend({ isDesktop: true, ramGB: 4, vramGB: 0 });
@@ -65,7 +65,7 @@ ok(/MODEL_HOSTS/.test(main) && /hf-mirror\.com/.test(main) && /modelscope\.cn/.t
 ok(/Range.*bytes=/.test(main) && /\.part/.test(main), '断点续传');
 ok(/sha256File/.test(main), '下载后SHA256校验');
 ok(/downloadModel/.test(preload) && /onModelProgress/.test(preload), 'preload模型桥');
-ok(index.includes('js/v332.js') && index.includes('ver-badge">v3.32<'), '页面挂模型中心+v3.32徽章');
+ok(index.includes('js/v332.js') && index.includes('ver-badge">v3.35<'), '页面挂模型中心+v3.35徽章');
 ok(app.includes('CRV332.render'), '我的页渲染模型中心');
 
 ok(/backgroundThrottling: false/.test(main), '桌面最小化常驻不停摆');
@@ -75,3 +75,7 @@ ok(!/toISOString\(\)\.slice\(0, 10\)/.test(ac), '熔断用本地日期');
 ok(/dailyLossHalted = false/.test(ac), '单日熔断次日解除');
 ok(app.includes("replace(/[0-9.]+%?/g, '#')"), '主动推送去重不含数字');
 console.log('test-v332:', n, 'passed');
+// v3.35 模型中心入口显眼回归
+ok(index.includes('data-view="models"') && index.includes('本地模型中心'), '电脑版顶部模型中心按钮');
+ok(app.includes("v==='models'") && app.includes('renderMine()'), '点击模型中心打开模型页');
+ok(app.indexOf('cr332Models') < app.indexOf('飞机群组'), '模型卡在我的页第一位');

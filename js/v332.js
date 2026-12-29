@@ -4,7 +4,7 @@
  * 模型只作影子证据：下载了不等于启用喊单，验证门不过不影响正式提醒。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.39';
+  var VERSION = '3.45';
   var HF = 'https://huggingface.co/', MIRROR = 'https://hf-mirror.com/';
   function hfFiles(repo, names) {
     return names.map(function (n) {
@@ -48,7 +48,7 @@
         cnAlt: MIRROR + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
         intl: HF + 'Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf' }] }
   ];
-  /* v3.39 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
+  /* v3.45 自动搜索有效地址：生成候选地址清单，桌面版主进程并行探测后
      按通不通/快慢排序下载，失败自动换下一个。auto=国内镜像+国外官方+
      互换镜像双生地址全试；cn/intl 只试所选源。 */
   function candidatesFor(f, source) {
@@ -83,9 +83,16 @@
     cfg = cfg || {};
     var ram = cfg.ramGB || 0, vram = cfg.vramGB == null ? 0 : cfg.vramGB;
     var tier, picks, why;
-    if (!cfg.isDesktop) {
-      tier = '手机/网页'; picks = ['lightgbm'];
-      why = '大模型请在电脑版下载；手机只跑内置LightGBM影子，不占空间。';
+    if (cfg.isPhone) {
+      if (ram >= 8) { tier = '手机高配'; picks = ['lightgbm', 'kronos-small', 'chronos-bolt-small'];
+        why = '手机可直接下载小模型到手机存储，下完自动加载启用；Qwen3-4B有2.5GB且手机解释慢，不推荐手机下。'; }
+      else if (ram >= 6) { tier = '手机中配'; picks = ['lightgbm', 'kronos-small'];
+        why = '先下Kronos-small（115MB）到手机，下完自动加载；大模型留电脑版。'; }
+      else { tier = '手机低配'; picks = ['lightgbm'];
+        why = '手机内存小：先只用内置LightGBM，大模型在电脑版下。'; }
+    } else if (!cfg.isDesktop) {
+      tier = '网页'; picks = ['lightgbm'];
+      why = '网页版不能存大模型；请用App版或电脑版下载，自动加载。';
     } else if (vram >= 8 && ram >= 12) {
       tier = '高配独显'; picks = ['lightgbm', 'kronos-base', 'chronos-2', 'cryptobert', 'qwen3-4b-uncensored'];
       why = '显存够：Kronos-base+Chronos-2+CryptoBERT+Qwen3-4B可共存（Qwen用8K上下文）。';
@@ -118,13 +125,20 @@
       var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
       if (ext) gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
     } catch (e) {}
-    return { cores: navigator.hardwareConcurrency || null,
-      ramGB: navigator.deviceMemory || null, gpu: gpu,
+    var nativeRam = null, nativeCores = null;
+    try { if (root && root.ChainRadarNative && root.ChainRadarNative.modelScan) {
+      var sc0 = JSON.parse(root.ChainRadarNative.modelScan());
+      nativeRam = sc0.ramGB || null; nativeCores = sc0.cores || null; } } catch (e) {}
+    return { cores: nativeCores || navigator.hardwareConcurrency || null,
+      ramGB: nativeRam || navigator.deviceMemory || null, gpu: gpu,
       vramGB: estimateVram(gpu),
-      isDesktop: !!(root && root.ChainRadarDesktop && root.ChainRadarDesktop.downloadModel) };
+      isDesktop: !!(root && root.ChainRadarDesktop && root.ChainRadarDesktop.downloadModel),
+      isPhone: !!(root && root.ChainRadarNative && root.ChainRadarNative.modelDownload) };
   }
   function render(el) {
     if (!el) return;
+    if (root) root.__cr332El = el;
+    autoLoad();
     var cfg = detectBrowser();
     var rec = recommend(cfg);
     var st = loadState();
@@ -179,7 +193,7 @@
       n.textContent = '本机：' + (c.cores ? c.cores + '核' : '核数未知') + ' · 内存' +
         (c.ramGB ? Math.round(c.ramGB) + 'GB' : '未知') + ' · 显卡' + (c.gpu || '未检测到') +
         (c.vramGB != null ? '（约' + c.vramGB + 'GB显存）' : '') +
-        (c.isDesktop ? ' · 电脑版可直接下载' : ' · 非电脑版，点下载打开官方链接');
+        (c.isDesktop ? ' · 电脑版可直接下载' : c.isPhone ? ' · App版可直接下载到手机，下完自动加载' : ' · 网页版请用App/电脑版下载');
     }
     showCfg(cfg);
     var bridge = root && root.ChainRadarDesktop;
@@ -229,8 +243,15 @@
       });
     }
     if (bridge && bridge.modelDirGet) dirCall(function () { return bridge.modelDirGet(); });
+    else if (root.ChainRadarNative && root.ChainRadarNative.modelScan) {
+      try { var sc = JSON.parse(root.ChainRadarNative.modelScan());
+        cfg.ramGB = sc.ramGB || cfg.ramGB; cfg.cores = sc.cores || cfg.cores; showCfg(cfg);
+        showDir({ dir: sc.dir, note: (sc.note || '') + (sc.freeGB != null ? ' · 可用' + sc.freeGB + 'GB' : ''), installed: sc.installed });
+        var di2 = el.querySelector('#cr332DirInfo'); if (di2) di2.textContent = 'App版自动加载：已下载模型打开App就自动启用';
+      } catch (e) {}
+    }
     else { var dp0 = el.querySelector('#cr332DirPath');
-      if (dp0) dp0.textContent = '手机/网页版不下载大模型；电脑版自动寻找大容量固态文件夹。'; }
+      if (dp0) dp0.textContent = '网页版不能存大模型；App版/电脑版可直接下载自动加载。'; }
     var bAuto = el.querySelector('#cr332DirAuto');
     if (bAuto) bAuto.onclick = function () { dirCall(function () { return bridge.modelDirAuto(); }); };
     var bPick = el.querySelector('#cr332DirPick');
@@ -276,7 +297,22 @@
       picks.forEach(function (id) {
         var m = CATALOG.filter(function (x) { return x.id === id; })[0];
         if (!m || m.builtin) return;
-        if (bridge && bridge.downloadModel) {
+        if (root.ChainRadarNative && root.ChainRadarNative.modelDownload) {
+          if (!m.files.length) { var nn = el.querySelector('#cr332pg-' + id);
+            if (nn) nn.textContent = '无审核魔改版需电脑版自动搜索下载；手机请勾官方原版或小模型'; return; }
+          /* v3.45: 不传 null 哈希（安卓 optString 会把 JSON null 读成
+             字符串 "null"，旧版拿它当哈希比对导致下完必报对不上）；
+             传 repo/path，原生端向官方仓库取登记哈希逐个校验。 */
+          var payload = { id: m.id, source: source,
+            files: m.files.map(function (f) { var o = { name: f.name,
+              repo: f.repo || '', path: f.path || f.name,
+              candidates: candidatesFor(f, source) };
+              if (f.sha256) o.sha256 = f.sha256; return o; }) };
+          if (m.sha256) payload.sha256 = m.sha256;
+          root.ChainRadarNative.modelDownload(JSON.stringify(payload));
+          var pn = el.querySelector('#cr332pg-' + id);
+          if (pn) pn.textContent = '已开始下载到手机，下完自动加载启用…';
+        } else if (bridge && bridge.downloadModel) {
           bridge.downloadModel({ id: m.id, source: source, sha256: m.sha256 || null,
             search: m.search || null,
             files: m.files.map(function (f) {
@@ -297,9 +333,40 @@
     var cancelBtn = el.querySelector('#cr332Cancel');
     if (cancelBtn) cancelBtn.onclick = function () {
       if (bridge && bridge.cancelModel) bridge.cancelModel();
+      if (root.ChainRadarNative && root.ChainRadarNative.modelCancel) root.ChainRadarNative.modelCancel();
     };
   }
-  var api = { VERSION: VERSION, CATALOG: CATALOG, recommend: recommend,
+  /* v3.45 App版：下载进度回调 + 启动自动扫描加载已下载模型 */
+  function applyProgress(p, el) {
+    if (!p || !p.id) return;
+    if (el) { var n = el.querySelector('#cr332pg-' + p.id);
+      if (n) n.textContent = p.error ? ('失败：' + p.error) : p.note ? p.note :
+        (p.done ? '完成，已自动加载启用' : ('下载中 ' + (p.pct != null ? p.pct + '%' : ''))); }
+    if (p.done && !p.error) {
+      var s2 = loadState(); s2[p.id] = { status: 'done', at: Date.now(), source: p.source || '手机本地', enabled: true };
+      saveState(s2);
+      if (el) { var sn = el.querySelector('#cr332st-' + p.id);
+        if (sn) sn.textContent = '已下载并已自动加载启用（手机本地）';
+        var eb = el.querySelector('#cr332en-' + p.id);
+        if (eb) { eb.textContent = '● 已启用·影子运行中（点停用）'; eb.style.background = '#2ecc71'; } }
+    }
+  }
+  function autoLoad() {
+    try {
+      if (!(root && root.ChainRadarNative && root.ChainRadarNative.modelScan)) return [];
+      var sc = JSON.parse(root.ChainRadarNative.modelScan());
+      var st = loadState(), loaded = [];
+      Object.keys(sc.installed || {}).forEach(function (id) {
+        st[id] = st[id] || {}; st[id].status = 'done'; st[id].source = '手机本地';
+        if (st[id].enabled == null) st[id].enabled = true;
+        if (st[id].enabled) loaded.push(id);
+      });
+      saveState(st); return loaded;
+    } catch (e) { return []; }
+  }
+  if (root) { root.__crModelProgress = function (p) { applyProgress(p, root.__cr332El || null); };
+    setTimeout(autoLoad, 800); }
+  var api = { VERSION: VERSION, autoLoad: autoLoad, CATALOG: CATALOG, recommend: recommend,
     estimateVram: estimateVram, fmtSize: fmtSize, render: render,
     candidatesFor: candidatesFor, enabledModels: function () { var s5 = loadState(); return CATALOG.filter(function (m) { return m.builtin || (s5[m.id] && s5[m.id].status === 'done' && s5[m.id].enabled); }).map(function (m) { return m.id; }); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

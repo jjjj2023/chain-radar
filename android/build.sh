@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build 链上雷达 ChainRadar APK (v3.39, versionCode 43) without Gradle:
+# Build 链上雷达 ChainRadar APK (v3.45, versionCode 49) without Gradle:
 # CHECK_ONLY=1 ./build.sh  -> verify toolchain/compile/dex only, no final APK.
 # aapt2 + javac + d8 + zipalign + apksigner (same pattern as tv-player).
 #
@@ -45,7 +45,7 @@ rm -rf build/assets
 mkdir -p build/assets/www
 ASSET_MODE="placeholder"
 if [ -f "$WEB_DIR/index.html" ]; then
-  # v3.39 单文件内联：css/js 全内联进 index.html，WebView 重载不依赖子资源，
+  # v3.45 单文件内联：css/js 全内联进 index.html，WebView 重载不依赖子资源，
   # 防运行一段时间后样式/脚本丢失界面崩坏。
   node "$WEB_DIR/tools/build-inline.js" build/assets/www/index.html
   # Optional v2 asset folders, copied only when the web build provides them.
@@ -86,7 +86,7 @@ echo "== compile resources =="
   --manifest AndroidManifest.xml build/res.zip \
   -A build/assets \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 43 --version-name 3.39
+  --version-code 49 --version-name 3.45
 
 echo "== compile java =="
 find src -name '*.java' > build/sources.txt

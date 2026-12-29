@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* v3.32 电脑系统通知点击跳K线：onclick绑定/窗口置前桥/AppUserModelId/版本号 */
+/* v3.35 电脑系统通知点击跳K线：onclick绑定/窗口置前桥/AppUserModelId/版本号 */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -35,11 +35,11 @@ ok(/app\.setAppUserModelId\('com\.chen\.chainradar'\)/.test(main),
 ok(pkg.build.files.includes('preload.js'), '打包清单含preload.js');
 
 /* 版本号显眼且一致 */
-ok(pkg.version === '3.32.0', '桌面版版本3.32.0');
-ok(index.includes('ver-badge">v3.32<') && index.includes('ChainRadar v3.32'), '顶栏/标题v3.32');
-ok(app.includes('ver-badge">v3.32<'), '页面徽章v3.32');
+ok(pkg.version === '3.35.0', '桌面版版本3.35.0');
+ok(index.includes('ver-badge">v3.35<') && index.includes('ChainRadar v3.35'), '顶栏/标题v3.35');
+ok(app.includes('ver-badge">v3.35<'), '页面徽章v3.35');
 const manifest = fs.readFileSync(path.join(root, 'android/AndroidManifest.xml'), 'utf8');
-ok(manifest.includes('android:versionName="3.32"') && manifest.includes('android:versionCode="36"'),
-  '安卓版本3.32/code36');
+ok(manifest.includes('android:versionName="3.35"') && manifest.includes('android:versionCode="39"'),
+  '安卓版本3.35/code38');
 
 console.log('test-v331:', n, 'passed');

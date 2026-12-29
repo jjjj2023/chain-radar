@@ -1,0 +1,24 @@
+/* v3.35 模型路径：自动寻找大容量固态/手动配置/更新自动找回 */
+const fs=require('fs'),path=require('path');
+let pass=0,fail=0; const ok=(c,n)=>{c?pass++:(fail++,console.log('FAIL',n));};
+const main=fs.readFileSync(path.join(__dirname,'../desktop/main.js'),'utf8');
+const pre=fs.readFileSync(path.join(__dirname,'../desktop/preload.js'),'utf8');
+const ui=fs.readFileSync(path.join(__dirname,'../js/v332.js'),'utf8');
+const idx=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ok(/model-dir\.json/.test(main),'userData持久化配置');
+ok(/\.chainradar-models\.json/.test(main),'文件夹标记找回');
+ok(/findExistingModelDir/.test(main)&&/MODEL_DIR_NAMES/.test(main),'扫盘已知文件夹');
+ok(/Get-PhysicalDisk/.test(main)&&/SSD固态/.test(main),'固态检测');
+ok(/statfsSync/.test(main)&&/freeGB/.test(main),'容量检测');
+ok(/recommendModelDir/.test(main)&&/ChainRadarModels/.test(main),'自动推荐大容量盘');
+ok(/showOpenDialog/.test(main)&&/openDirectory/.test(main),'手动选择文件夹');
+ok(/cr-model-dir-set/.test(main)&&/isAbsolute/.test(main),'手动填路径校验');
+ok(/cr-model-dir-open/.test(main)&&/openPath/.test(main),'打开文件夹');
+ok(/resolveModelDir\(true\)\)\.dir/.test(main),'下载用配置目录');
+ok(!/path\.join\(app\.getPath\('userData'\), 'models', id\)/.test(main),'下载不再写死userData');
+ok(/modelDirEntries/.test(main)&&/installed/.test(main),'已下载模型扫描');
+['modelDirGet','modelDirAuto','modelDirPick','modelDirSet','modelDirOpen'].forEach(k=>ok(pre.includes(k),'桥 '+k));
+ok(ui.includes('自动寻找大容量固态')&&ui.includes('手动选择文件夹')&&ui.includes('保存路径'),'界面三入口');
+ok(ui.includes('更新软件后自动找回'),'界面说明找回');
+ok(idx.includes('v3.35'),'徽章v3.35');
+console.log(`test-v334: ${pass} passed, ${fail} failed`); process.exit(fail?1:0);

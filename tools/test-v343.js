@@ -1,0 +1,15 @@
+const fs=require('fs'),assert=require('assert'),path=require('path');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const app=fs.readFileSync(path.join(root,'js/app.js'),'utf8');
+const manifest=fs.readFileSync(path.join(root,'android/AndroidManifest.xml'),'utf8');
+let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok -',name)};
+ok('升级自动关一次隐藏中性',()=>{assert.ok(app.includes('hideNeutralResetV343 ? !!S.hideNeutral : false'));assert.ok(app.includes('hideNeutralResetV343: true'))});
+ok('计数写清隐藏中性挡了几个',()=>{assert.ok(app.includes('隐藏中性已挡'));assert.ok(app.includes("'显示 ' + rows.length + ' / ' + totalBeforeCombo"))});
+ok('筛选0个写清原因不误报自选为空',()=>{assert.ok(app.includes('但都被筛选挡住了'));assert.ok(app.includes('显示全部（清除筛选）'))});
+ok('一键清除含隐藏中性与搜索词',()=>{assert.ok(app.includes('window.clearSymbolFilters'));assert.ok(app.includes("state.hideNeutral = false"));assert.ok(app.includes("$('leftSearch').value = ''"))});
+ok('清除按钮走一键清除',()=>{assert.ok(app.includes("onEl('cfClear', function () { window.clearSymbolFilters(); })"))});
+ok('点交易所标签切全部行情',()=>{assert.ok(app.includes("state.leftSeg = 'all'"))});
+ok('隐藏中性按钮状态写明',()=>{assert.ok(app.includes('中性已隐藏·点恢复'))});
+ok('版本v3.43',()=>{assert.ok(html.includes('ver-badge">v3.43'));assert.ok(manifest.includes('android:versionName="3.43"')&&manifest.includes('android:versionCode="47"'))});
+console.log(`test-v343: ${n} passed`);

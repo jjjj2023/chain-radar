@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.39 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.45 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
-<style>/* v3.39 关键样式兜底：主样式表万一加载失败也不出现巨大白按钮崩坏界面 */
+<style>/* v3.45 关键样式兜底：主样式表万一加载失败也不出现巨大白按钮崩坏界面 */
 html,body{margin:0;background:#07090e;color:#e9eef7;font-family:-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
 html[data-theme="light"] body{background:#eef1f6;color:#14203a}
 svg.ic{width:16px;height:16px;flex:none;vertical-align:-3px}
@@ -60,7 +60,7 @@ button,input,select,textarea{font:inherit}
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.39</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.45</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -102,6 +102,7 @@ button,input,select,textarea{font:inherit}
   <!-- 行情带 -->
   <div id="tickerTape" aria-label="行情带"><div class="tape-inner" id="tapeInner"><span class="skl skl-line w40"></span></div></div>
   <div id="trialBar" role="button" title="查看试用与打赏解锁"></div>
+  <div id="updateBar" hidden></div>
 
   <!-- ══════════ 主区域 ══════════ -->
   <main id="mainGrid">
@@ -349,7 +350,7 @@ button,input,select,textarea{font:inherit}
       <div class="smart-grid">
         <div class="smart-main">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.39</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.45</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -409,11 +410,11 @@ button,input,select,textarea{font:inherit}
       </div>
       <div class="scroll news-scroll" id="newsList"></div>
     </section>
-    <!-- Amani 独立版块 v3.39：点击进入整页版块，单独输入框在本版块内 -->
+    <!-- Amani 独立版块 v3.45：AI回答置顶大板块，最新回答固定显示：点击进入整页版块，单独输入框在本版块内 -->
     <section id="amaniView" class="panel" hidden aria-label="Amani 版块"><div id="agentDrawer" class="amani-panel">
       <div class="drawer-head">
         <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-        <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.39</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+        <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.45</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
         <button class="icon-btn" id="btnAgentClose" title="返回K线"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
       <div class="agent-status num">
@@ -424,16 +425,20 @@ button,input,select,textarea{font:inherit}
         <label class="bar-label auto-model-toggle"><input type="checkbox" id="autoModelToggle" checked> 随时自动调用模型解释</label>
         <span id="autoModelState">模型待命</span>
       </div>
-      <section class="ai-manager" aria-label="AI调度中心">
-        <div class="aim-controls">
-          <label>调度模式 <select id="aiManagerMode">
-            <option value="assist">辅助（自动刷新/提醒）</option>
-            <option value="observe">观察（只报告）</option>
-            <option value="off">关闭</option>
-          </select></label>
-          <button class="btn sm" id="btnAiManagerRun" type="button">立即并行巡检</button>
+      <section id="aiAnswerBoard" class="ai-answer-board" aria-label="AI回答板块">
+        <div class="aab-head">
+          <div><h3>AI回答 <span class="ver-badge">v3.45</span></h3>
+          <p>输入后最新回答固定显示在这里，不用翻聊天记录。</p></div>
+          <button class="btn sm" id="btnLatestAnswer" type="button">看最新回答</button>
         </div>
-        <div id="aiManagerBoard"></div>
+        <div id="agentLatestAnswer" class="agent-latest-answer" aria-live="polite">
+          <div class="aab-label" id="agentLatestLabel">最新回答</div>
+          <div class="aab-question" id="agentLatestQuestion" hidden></div>
+          <div class="aab-text" id="agentLatestText">还没有回答。在下面输入问题，回答会直接出现在这里。</div>
+          <div class="aab-meta" id="agentLatestMeta">本地模型 / API / 内置模型的来源会在这里标明。</div>
+        </div>
+        <div class="aab-history-head">历史问答</div>
+      <div class="scroll agent-chat" id="agentChat"></div>
       </section>
       <div class="agent-quick" id="agentQuick">
         <button data-cmd="AI调度全面巡检">AI调度全面巡检</button>
@@ -446,12 +451,25 @@ button,input,select,textarea{font:inherit}
         <button data-cmd="生成Bug总结">Bug总结</button>
         <button data-cmd="生成加密货币优化总结">优化总结</button>
       </div>
-      <div class="scroll agent-chat" id="agentChat"></div>
       <form class="agent-input amani-solo-input" id="agentForm" aria-label="Amani 单独输入">
         <label for="agentInput">单独输入给 Amani</label>
         <input id="agentInput" type="text" enterkeyhint="send" placeholder="在这里输入问题或指令，如「这个币能不能做多」" autocomplete="off">
         <button class="btn" type="submit">发送</button>
       </form>
+      <details class="ai-manager-details" id="aiManagerDetails">
+        <summary>AI调度中心（点开看13条车道，不挡回答）</summary>
+      <section class="ai-manager" aria-label="AI调度中心">
+        <div class="aim-controls">
+          <label>调度模式 <select id="aiManagerMode">
+            <option value="assist">辅助（自动刷新/提醒）</option>
+            <option value="observe">观察（只报告）</option>
+            <option value="off">关闭</option>
+          </select></label>
+          <button class="btn sm" id="btnAiManagerRun" type="button">立即并行巡检</button>
+        </div>
+        <div id="aiManagerBoard"></div>
+      </section>
+      </details>
       <details class="agent-config">
         <summary>外部 AI 接口配置（可选，只存本机）</summary>
         <div class="kv" style="margin-top:9px">
@@ -468,7 +486,7 @@ button,input,select,textarea{font:inherit}
         <p class="muted small" style="margin-top:8px">未配置时使用内置规则智能引擎（基于公开数据的规则/统计，不冒充云端大模型）；配置后提问会发往你填写的地址，密钥只存本机 localStorage、绝不上传到我们的服务器。</p>
       </details>
 
-      <p class="agent-foot">v3.39 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+      <p class="agent-foot">v3.45 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
     </div></section>
     
   </main>
@@ -588,7 +606,7 @@ button,input,select,textarea{font:inherit}
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.39 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.45 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -616,7 +634,7 @@ button,input,select,textarea{font:inherit}
 <div id="signalBanner" hidden role="alert"></div>
 <div id="toast" role="status"></div>
 
-<script>/* v3.39 启动看门狗自愈：运行一段时间后渲染崩溃/子资源丢失会让界面
+<script>/* v3.45 启动看门狗自愈：运行一段时间后渲染崩溃/子资源丢失会让界面
    变成无样式崩坏图。检测到未启动或主样式丢失时先自动重载一次
    （10分钟内最多一次防死循环），仍不行才给中文手动重试横幅。 */
 window.__crBootAt=Date.now();window.__crBooted=false;

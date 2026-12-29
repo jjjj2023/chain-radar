@@ -1,0 +1,14 @@
+const fs=require('fs'),assert=require('assert');
+const m=require('../js/v332.js');
+assert.strictEqual(m.VERSION,'3.40');
+assert.deepStrictEqual(m.recommend({isPhone:true,ramGB:12}).picks,['lightgbm','kronos-small','chronos-bolt-small']);
+assert.deepStrictEqual(m.recommend({isPhone:true,ramGB:6}).picks,['lightgbm','kronos-small']);
+assert.deepStrictEqual(m.recommend({isPhone:true,ramGB:4}).picks,['lightgbm']);
+assert.strictEqual(typeof m.autoLoad,'function');
+const js=fs.readFileSync(__dirname+'/../js/v332.js','utf8');
+assert(js.includes('modelDownload')&&js.includes('__crModelProgress')&&js.includes('setTimeout(autoLoad'));
+const java=fs.readFileSync(__dirname+'/../android/src/com/chen/chainradar/ModelStore.java','utf8');
+for(const k of ['hostAllowed','safeName','Range','sha256','ChainRadarModels','已自动加载']) assert(java.includes(k),k);
+const main=fs.readFileSync(__dirname+'/../android/src/com/chen/chainradar/MainActivity.java','utf8');
+for(const k of ['modelScan','modelDownload','modelCancel','__crModelProgress']) assert(main.includes(k),k);
+console.log('test-v340 passed');

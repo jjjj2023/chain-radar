@@ -5,7 +5,7 @@ const M = require('../js/v324.js');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; console.log('ok -', m); };
 const NOW = 1798300000000;
 
-ok(M.version === '3.32', 'version 3.27');
+ok(M.version === '3.35', 'version 3.27');
 
 /* 1 可信度条 */
 const good = M.credibilityBar({ source: 'Binance', updatedAt: NOW - 5000, sampleSize: 200, latencyMs: 120, now: NOW });
@@ -31,7 +31,7 @@ const trades = [
 const sc = M.signalScorecard(trades);
 ok(sc.wins === 2 && sc.losses === 2 && sc.winRate === 50, 'scorecard winrate excludes invalidated/open');
 ok(sc.invalidated === 1 && sc.open === 1 && sc.expired === 1 && sc.invalidationRate === 16.67, 'invalidated counted separately');
-ok(sc.profitFactor === 3.33 && sc.avgWin === 25 && sc.avgLoss === -7.5 && sc.totalPnl === 35, 'profit factor / avg win-loss');
+ok(sc.profitFactor === 3.35 && sc.avgWin === 25 && sc.avgLoss === -7.5 && sc.totalPnl === 35, 'profit factor / avg win-loss');
 ok(sc.maxDrawdown === 10, 'max drawdown from pnl curve');
 ok(sc.byDirection.long.winRate === 50 && sc.bySymbol.BTC.total === 2, 'by direction/symbol');
 ok(sc.sampleEnough === false && sc.label.includes('样本不足'), 'small sample labeled');
@@ -150,6 +150,6 @@ ok(M.homeSections({ tickers: [], watchlist: [] }).meta.label.includes('暂无'),
 const fs = require('fs'), vm = require('vm');
 const sandbox = { window: {}, console };
 vm.runInNewContext(fs.readFileSync(require('path').join(__dirname, '..', 'js', 'v324.js'), 'utf8'), sandbox);
-ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.32', 'browser global CRV324 mounted');
+ok(sandbox.window.CRV324 && sandbox.window.CRV324.version === '3.35', 'browser global CRV324 mounted');
 
 console.log('v324 tests passed:', n);
