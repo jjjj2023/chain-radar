@@ -1254,7 +1254,7 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 #chartWrap.zoom .chart-cell{display:none}
 #chartWrap.zoom .chart-cell.zoomed{display:block}
 
-/* v3.50 多图删除入口：红色大按钮右上角，与橙色+同等显眼；标题不压字 */
+/* v3.51 多图删除入口：红色大按钮右上角，与橙色+同等显眼；标题不压字 */
 .cell-del{position:absolute;top:7px;right:8px;z-index:6;min-height:36px;min-width:64px;padding:6px 12px;border:0;border-radius:9px;background:#d92d20;color:#fff;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 .cell-del:active{background:#b42318}
 .chart-tag{max-width:calc(100% - 92px);overflow:hidden;white-space:nowrap}
@@ -1269,7 +1269,7 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 #undoBar button{min-height:36px;padding:6px 16px;border:0;border-radius:8px;background:var(--accent,#f90);color:#111;font-weight:900;cursor:pointer}
 @media (max-width:768px){.cell-del{min-height:38px;font-size:14px}#undoBar{bottom:150px}}
 
-/* v3.50 提示改侧边：右侧堆叠小卡/胶囊，上方不再整行横幅挡图 */
+/* v3.51 提示改侧边：右侧堆叠小卡/胶囊，上方不再整行横幅挡图 */
 #sideStack{position:fixed;right:10px;top:112px;z-index:1250;width:min(300px,80vw);display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #sideStack>*{pointer-events:auto}
 #coinMonitorBar{border:0;padding:0;background:transparent}
@@ -1296,7 +1296,7 @@ body[data-view="amani"] #amaniView{display:flex!important;height:100%;min-height
 @media (max-width:768px){#sideStack{top:96px;right:8px;width:min(250px,76vw)}}
 @media (max-width:768px){#sideStack{top:auto;bottom:150px}}
 
-/* v3.50 猎杀区榜 */
+/* v3.51 猎杀区榜 */
 .hunt-btn{background:#7a1d1d;color:#ffd7d7;border:1px solid #c0392b;font-weight:700;white-space:nowrap}
 .hunt-board{border:1px solid #c0392b;border-radius:10px;padding:8px;margin:6px;background:rgba(60,10,10,.35)}
 .hunt-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
