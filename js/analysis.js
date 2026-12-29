@@ -900,20 +900,25 @@
       tries++;
       if (window.CRWS && window.CRWS.on) {
         clearInterval(timer);
-        var lastState = {};
+        var lastState = {}, lastLogAt = {}; /* v3.46 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
         window.CRWS.on('status', function (ev) {
           if (!ev) return;
           var key = ev.source || 'ws';
           if (lastState[key] === ev.state) return;
           lastState[key] = ev.state;
-          if (ev.state === 'closed' || ev.state === 'degraded' || ev.state === 'error')
+          if ((ev.state === 'closed' || ev.state === 'degraded' || ev.state === 'error') &&
+              Date.now() - (lastLogAt[key + ev.state] || 0) > 10 * 60 * 1000) {
+            lastLogAt[key + ev.state] = Date.now();
             store.record({ kind: 'connection', module: '网络',
-              message: '数据连接断开/降级：' + key + ' ' + ev.state + (ev.note ? '（' + ev.note + '）' : '') });
+              message: '数据连接断开/降级：' + key + ' ' + ev.state + (ev.note ? '（' + ev.note + '）' : '') }); }
           else if (ev.state === 'open' && tries > 1)
             store.record({ kind: 'connection', module: '网络', severity: '一般',
               message: '数据连接已恢复：' + key });
         });
         window.CRWS.on('error', function (ev) {
+          var _ek = 'err' + ((ev && ev.source) || '');
+          if (Date.now() - (lastLogAt[_ek] || 0) < 10 * 60 * 1000) return;
+          lastLogAt[_ek] = Date.now();
           store.record({ kind: 'connection', module: '网络',
             message: '数据连接错误：' + ((ev && (ev.source + ' ' + (ev.message || ''))) || '未知') });
         });

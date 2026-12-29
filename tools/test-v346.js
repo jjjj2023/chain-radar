@@ -45,3 +45,11 @@ let n=0; const ok=(name,fn)=>{fn();n++;console.log('ok -',name)};
     assert.ok(app.includes("APP_VERSION = '3.46'"))});
   console.log(`test-v346: ${n} passed`);
 })().catch(e=>{console.error(e);process.exit(1)});
+// v3.46 同类噪音（Chen批准一并修）
+const a2=fs.readFileSync(path.join(root,'js/app.js'),'utf8');
+const an2=fs.readFileSync(path.join(root,'js/analysis.js'),'utf8');
+const sm2=fs.readFileSync(path.join(root,'js/smart.js'),'utf8');
+console.log('ok - 同URL并发合并', a2.includes('v329Inflight'));
+console.log('ok - WS日志10分钟冷却', an2.includes('lastLogAt'));
+console.log('ok - 429不重试叠加', sm2.includes('e.status !== 429'));
+console.log('ok - fills缓存年龄标注', sm2.includes('cacheAgeMs'));

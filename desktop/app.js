@@ -3400,7 +3400,7 @@ function v329OkxNote() {
     '分钟后单探针恢复，期间用缓存/其他源，不冒充实时）';
   return '';
 }
-async function v329FetchJson(url) {
+async function v329FetchJsonCore(url) {
   var isOkx = /okx\.com/.test(url), isBinance = /binance\.(com|vision)/.test(url);
   var pairM = url.match(/[?&]symbol=([^&]+)/), pair = pairM ? decodeURIComponent(pairM[1]) : '';
   if (isBinance && pair && v329BinanceNoSymbol[pair] > Date.now()) {
@@ -3457,6 +3457,13 @@ async function v329FetchJson(url) {
     }
     throw e;
   } finally { if (timer) clearTimeout(timer); }
+}
+var v329Inflight = {}; /* v3.46 同URL并发合并，3个扫描worker不重复打同一请求 */
+function v329FetchJson(url) {
+  if (v329Inflight[url]) return v329Inflight[url];
+  var p = v329FetchJsonCore(url).then(function (v) { delete v329Inflight[url]; return v; },
+    function (e) { delete v329Inflight[url]; throw e; });
+  v329Inflight[url] = p; return p;
 }
 window.__v329Net = { okxCircuit: v329OkxCircuit, binanceNoSymbol: v329BinanceNoSymbol,
   fetchJson: v329FetchJson, okxNote: v329OkxNote };

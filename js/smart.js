@@ -382,7 +382,7 @@ crossed:!!f.crossed
 var fillsCache = {}; // addr -> {at, fills, inflight}
 function fetchFills(address, timeoutMs, force) {
 var c = fillsCache[address];
-if (!force && c && c.fills && Date.now() - c.at < FILLS_CACHE_MS) return Promise.resolve(c.fills);
+if (!force && c && c.fills && Date.now() - c.at < FILLS_CACHE_MS) { c.fills.cacheAgeMs = Date.now() - c.at; c.fills.stale = c.fills.cacheAgeMs > 30000; return Promise.resolve(c.fills); } /* v3.46 缓存年龄标注，不冒充实时 */
 if (c && c.inflight) return c.inflight;
 var p = postInfo({ type: 'userFills', user: address}, timeoutMs || 20000).then(function (data) {
 if (!Array.isArray(data)) throw new Error('成交数据格式异常');
@@ -402,9 +402,10 @@ return p;
 function fetchFillsRetry(address, timeoutMs, attemptN) {
 attemptN = attemptN || 0;
 return fetchFills(address, timeoutMs).catch(function (e) {
-var retryable = e && !e.localInvalid && (e.status === 429 || e.status >= 500 ||
-/网络|超时|限流|频繁/.test(e.message || ''));
-if (!retryable || attemptN >= 2) throw e;
+/* v3.46 重试风暴治理：429已由排队暂停处理不再重试叠加，5xx/网络最多重试1次 */
+var retryable = e && !e.localInvalid && e.status !== 429 && (e.status >= 500 ||
+/网络|超时/.test(e.message || ''));
+if (!retryable || attemptN >= 1) throw e;
 var delay = (attemptN === 0 ? 800 : 2000) + Math.random() * 600;
 return new Promise(function (res) { setTimeout(res, delay); })
 .then(function () { return fetchFillsRetry(address, timeoutMs, attemptN + 1); });
