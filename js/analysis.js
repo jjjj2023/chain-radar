@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.47';
+  var VERSION = '3.48';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 200;          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -871,7 +871,7 @@
           return origFetch.apply(this, arguments).then(function (res) {
             var dt = Date.now() - t0;
             if (res && !res.ok) {
-              /* v3.47：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
+              /* v3.48：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
               if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
                 res.clone().json().then(function (j) {
                   if (Number(j && j.code) !== -1121) store.record({ kind: 'api', module: '网络',
@@ -900,7 +900,7 @@
       tries++;
       if (window.CRWS && window.CRWS.on) {
         clearInterval(timer);
-        var lastState = {}, lastLogAt = {}; /* v3.47 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
+        var lastState = {}, lastLogAt = {}; /* v3.48 WS抖动日志冷却：同源同状态10分钟最多记1条，防closed/degraded刷屏 */
         window.CRWS.on('status', function (ev) {
           if (!ev) return;
           var key = ev.source || 'ws';

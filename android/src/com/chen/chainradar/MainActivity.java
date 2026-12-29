@@ -565,7 +565,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** v3.47 notify(title, body, symbol)：点通知带币种深链回 App，
+        /** v3.48 notify(title, body, symbol)：点通知带币种深链回 App，
          *  网页层把提醒币加入多图K线版块。 */
         @JavascriptInterface
         public void notify(final String title, final String body, final String symbol) {
