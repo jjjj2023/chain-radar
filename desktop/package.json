@@ -7,6 +7,7 @@
     },
     "files": [
       "main.js",
+      "model-dl.js",
       "preload.js",
       "icon.png",
       "app/**",
@@ -41,5 +42,5 @@
   "scripts": {
     "dist": "electron-builder --win portable --x64"
   },
-  "version": "3.53.0"
+  "version": "3.54.0"
 }

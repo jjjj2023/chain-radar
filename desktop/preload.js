@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('ChainRadarDesktop', {
   sysInfo: () => ipcRenderer.invoke('cr-sys-info'),
   downloadModel: (req) => ipcRenderer.invoke('cr-model-download', req),
   cancelModel: () => ipcRenderer.send('cr-model-cancel'),
+  deleteModel: (id) => ipcRenderer.invoke('cr-model-delete', { id }),
+  deleteModelUndo: (id, trash) => ipcRenderer.invoke('cr-model-delete-undo', { id, trash }),
   modelDirGet: () => ipcRenderer.invoke('cr-model-dir-get'),
   modelDirAuto: () => ipcRenderer.invoke('cr-model-dir-auto'),
   modelDirPick: () => ipcRenderer.invoke('cr-model-dir-pick'),

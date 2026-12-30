@@ -4,6 +4,9 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Environment;
 import android.os.StatFs;
+import android.os.Build;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -104,6 +107,11 @@ public class ModelStore {
             out.put("cores", Runtime.getRuntime().availableProcessors());
             StatFs sf = new StatFs(root.getAbsolutePath());
             out.put("freeGB", Math.round(sf.getAvailableBytes() / 1073741824.0));
+            out.put("totalGB", Math.round(sf.getTotalBytes() / 1073741824.0));
+            out.put("deviceModel", Build.MANUFACTURER + " " + Build.MODEL);
+            out.put("soc", Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : Build.HARDWARE);
+            out.put("androidVersion", Build.VERSION.RELEASE);
+            out.put("sdkInt", Build.VERSION.SDK_INT);
             out.put("note", "手机存储 · 更新App不丢");
         } catch (Exception e) {
             try { out.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) {}
@@ -111,7 +119,26 @@ public class ModelStore {
         return out;
     }
 
+    public boolean onWifi() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager)
+                ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (Exception e) { return false; }
+    }
+
     public void enqueue(JSONObject req) {
+        if (req.optBoolean("wifiOnly", false) && !onWifi()) {
+            try {
+                JSONObject p = new JSONObject();
+                p.put("id", req.optString("id")); p.put("done", true);
+                p.put("error", "已设仅WiFi下载：当前不在WiFi，已暂停防耗流量，连上WiFi再点下载");
+                if (progress != null) progress.onProgress(p);
+            } catch (Exception ignored) {}
+            return;
+        }
         queue.add(req);
         if (running.compareAndSet(false, true)) {
             cancelled = false;

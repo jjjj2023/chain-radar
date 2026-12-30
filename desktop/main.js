@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const https = require('https');
 const crypto = require('crypto');
+const MDL = require('./model-dl.js'); /* v3.54 下载地址优化纯逻辑 */
 
 /* v3.32 Windows 通知身份：不设 AppUserModelId 时系统通知头显示
    electron.app.Electron；设成与 appId 一致后显示「链上雷达」。 */
@@ -295,8 +296,25 @@ else {
         gpu = String(info.auxAttributes.glRenderer || '');
       }
     } catch (e) { /* GPU信息拿不到不编造，渲染层WebGL兜底 */ }
-    return { cores: os.cpus().length, ramGB: Math.round(os.totalmem() / 1073741824),
-      platform: process.platform, arch: process.arch, gpu: gpu };
+    let driver = '', vramGB = null;
+    if (process.platform === 'win32') {
+      try {
+        const ps = "Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | " +
+          "Select-Object -First 1 Name,DriverVersion,AdapterRAM | ConvertTo-Json -Compress";
+        const out = await new Promise((resolve) => {
+          execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps],
+            { timeout: 8000, windowsHide: true }, (err, stdout) => resolve(err ? '' : stdout));
+        });
+        const v = JSON.parse(String(out || '{}'));
+        if (v.Name && !gpu) gpu = String(v.Name);
+        driver = String(v.DriverVersion || '');
+        if (v.AdapterRAM) vramGB = Math.round(v.AdapterRAM / 1073741824 * 10) / 10;
+      } catch (e) { /* 驱动拿不到标未知，不编造 */ }
+    }
+    const cpus = os.cpus();
+    return { cores: cpus.length, cpu: cpus[0] ? cpus[0].model.trim() : '',
+      ramGB: Math.round(os.totalmem() / 1073741824),
+      platform: process.platform, arch: process.arch, gpu: gpu, driver, vramGB };
   });
   function downloadOne(url, dest, onPct, signal, depth) {
     return new Promise((resolve, reject) => {
@@ -329,10 +347,28 @@ else {
           : (parseInt(res.headers['content-length'] || '0', 10) || 0);
         let got = append ? have : 0;
         const ws = fs.createWriteStream(part, { flags: append ? 'a' : 'w' });
+        const t0 = Date.now(); let winBytes = 0, winT = Date.now(), lastData = Date.now();
+        const stallTimer = setInterval(() => {
+          if (signal && signal.hasFallback && Date.now() - lastData >= 20000) {
+            clearInterval(stallTimer); req.destroy(new Error('速度太慢/停滞，自动切换地址续传'));
+          }
+        }, 5000);
         res.on('data', (chunk) => {
-          got += chunk.length;
-          if (total > 0 && onPct) onPct(Math.min(99, Math.floor(got / total * 100)));
+          got += chunk.length; winBytes += chunk.length; lastData = Date.now();
+          const now = Date.now();
+          if (now - winT >= 2000) {
+            const bps = Math.round(winBytes / (now - winT) * 1000);
+            if (signal && signal.hasFallback &&
+                MDL.shouldSwitchSlow({ hasFallback: true, gotBytes: got, recentBps: bps, stallMs: 0 })) {
+              clearInterval(stallTimer); req.destroy(new Error('速度太慢，自动切换地址续传')); return;
+            }
+            if (onPct) onPct({ pct: total > 0 ? Math.min(99, Math.floor(got / total * 100)) : null,
+              got, total, bps, host: u.hostname, eta: MDL.etaText(got, total, bps),
+              speed: MDL.speedText(bps) });
+            winBytes = 0; winT = now;
+          } else if (total > 0 && onPct) onPct(Math.min(99, Math.floor(got / total * 100)));
         });
+        res.on('end', () => clearInterval(stallTimer));
         res.pipe(ws);
         ws.on('finish', () => {
           ws.close(() => {
@@ -363,16 +399,24 @@ else {
       try { u = new URL(url); } catch (e) { return resolve({ url, ok: false, ms: 0, error: '地址无效' }); }
       if (!hostAllowed(u)) return resolve({ url, ok: false, ms: 0, error: '域名不在优选名单：' + u.hostname });
       if ((depth || 0) > 10) return resolve({ url, ok: false, ms: Date.now() - t0, error: '跳转次数过多' });
-      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.39', Range: 'bytes=0-0' } }, (res) => {
+      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.54', Range: 'bytes=0-262143' } }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
           return resolve(probeOne(new URL(res.headers.location, u).href, (depth || 0) + 1)
             .then(r => ({ url, ok: r.ok, ms: Date.now() - t0, status: r.status, finalHost: r.finalHost, error: r.error })));
         }
-        res.resume();
         const okStatus = res.statusCode === 200 || res.statusCode === 206;
-        resolve({ url, ok: okStatus, ms: Date.now() - t0, status: res.statusCode,
-          finalHost: u.hostname, error: okStatus ? null : 'HTTP ' + res.statusCode });
+        let sampled = 0;
+        res.on('data', (c) => { sampled += c.length;
+          if (sampled >= 262144) req.destroy(); });
+        res.on('end', () => { const ms = Math.max(1, Date.now() - t0);
+          resolve({ url, ok: okStatus, ms, status: res.statusCode,
+            bytesPerSec: Math.round(sampled / ms * 1000),
+            finalHost: u.hostname, error: okStatus ? null : 'HTTP ' + res.statusCode }); });
+        res.on('error', () => { const ms = Math.max(1, Date.now() - t0);
+          resolve({ url, ok: okStatus && sampled > 0, ms, status: res.statusCode,
+            bytesPerSec: Math.round(sampled / ms * 1000), finalHost: u.hostname,
+            error: okStatus ? null : 'HTTP ' + res.statusCode }); });
       });
       req.setTimeout(8000, () => req.destroy(new Error('探测超时')));
       req.on('error', (e) => resolve({ url, ok: false, ms: Date.now() - t0, error: String((e && e.message) || e) }));
@@ -382,9 +426,9 @@ else {
   function readModelSources() {
     try { return JSON.parse(fs.readFileSync(modelSourcesPath(), 'utf8')); } catch (e) { return {}; }
   }
-  function rememberModelSource(id, host) {
+  function rememberModelSource(id, host, bps) {
     try {
-      const all = readModelSources(); all[id] = host;
+      const all = readModelSources(); all[id] = { host, at: Date.now(), bps: bps || null };
       fs.mkdirSync(app.getPath('userData'), { recursive: true });
       fs.writeFileSync(modelSourcesPath(), JSON.stringify(all, null, 2));
     } catch (e) {}
@@ -394,17 +438,14 @@ else {
     if (uniq.length < 2) return uniq;
     modelProgress({ id, file: name, source,
       note: 'AI自动搜索有效地址：正在试 ' + uniq.length + ' 个地址…' });
-    const probes = await Promise.all(uniq.map(u => probeOne(u)));
-    const remembered = readModelSources()[id];
-    const okList = probes.filter(p => p.ok).sort((a, b) => {
-      const ra = remembered && new URL(a.url).hostname === remembered ? 0 : 1;
-      const rb = remembered && new URL(b.url).hostname === remembered ? 0 : 1;
-      return ra - rb || a.ms - b.ms;
-    });
+    const probes = await MDL.mapLimit(uniq, 4, u => probeOne(u)); /* 测速限流并发≤4 */
+    let remembered = readModelSources()[id];
+    if (typeof remembered === 'string') remembered = { host: remembered, at: 0 };
+    const okList = MDL.rankProbes(probes, remembered).filter(p => p.ok);
     if (okList.length) {
       const best = okList[0];
       modelProgress({ id, file: name, source,
-        note: '已找到有效地址：' + new URL(best.url).hostname + '（' + best.ms + 'ms），开始下载' });
+        note: '已测速选最快：' + new URL(best.url).hostname + '（' + MDL.speedText(best.bytesPerSec) + '，' + best.ms + 'ms），开始下载；慢了自动切换续传' });
       return okList.map(p => p.url).concat(probes.filter(p => !p.ok).map(p => p.url));
     }
     modelProgress({ id, file: name, source,
@@ -467,7 +508,7 @@ else {
   async function findUncensoredModel(id, search, source) {
     const q = encodeURIComponent(String(search.query || 'Qwen3-4B abliterated GGUF'));
     const pattern = String(search.filePattern || 'Q4_K_M');
-    modelProgress({ id, source, note: 'AI正在官方仓库搜索无审核魔改版（免登录、下载量优先）…' });
+    modelProgress({ id, source, note: '正在白名单可信发布者中搜索无审核/低限制版（免登录GGUF、带哈希、下载量优先）…' });
     let models = null, lastErr = null;
     for (const b of ['https://hf-mirror.com', 'https://huggingface.co']) {
       try {
@@ -475,9 +516,10 @@ else {
         if (Array.isArray(r) && r.length) { models = r; break; }
       } catch (e) { lastErr = e; }
     }
-    if (!models) throw lastErr || new Error('没搜到无审核魔改版，请改下官方原版');
+    if (!models) throw lastErr || new Error('没搜到低限制版，请一键切换官方备选');
     const ranked = models
-      .filter(m => m && m.id && !m.gated && /abliterated|uncensored/i.test(m.id))
+      .filter(m => m && m.id && !m.gated && /abliterated|uncensored/i.test(m.id) &&
+        /^(huihui-ai|bartowski|mradermacher|unsloth|ggml-org|Qwen)\//i.test(m.id))
       .sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
     for (const m of ranked.slice(0, 6)) {
       try {
@@ -488,14 +530,14 @@ else {
           ggufs.find(e => /Q4_K_S|Q5_K_M/i.test(e.path)) || ggufs[0];
         if (!pick) continue;
         const name = path.basename(pick.path);
-        modelProgress({ id, source, note: 'AI已找到无审核魔改版：' + m.id +
+        modelProgress({ id, source, note: '已找到低限制版（白名单发布者）：' + m.id +
           '（下载量 ' + (m.downloads || 0) + '），下完校验SHA256哈希' });
         return { name, repo: m.id, path: pick.path, sha256: String(pick.lfs.oid).toLowerCase(),
           candidates: ['https://hf-mirror.com/' + m.id + '/resolve/main/' + pick.path,
             'https://huggingface.co/' + m.id + '/resolve/main/' + pick.path] };
       } catch (e) { /* 这个仓库查不到就试下一个 */ }
     }
-    throw new Error('搜到的无审核版都没有带哈希的GGUF文件，为防病毒不下，请改下官方原版');
+    throw new Error('白名单发布者中没找到带哈希的低限制GGUF，不收不明魔改；请一键切换官方备选');
   }
   ipcMain.handle('cr-model-download', async (event, req) => {
     const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
@@ -519,30 +561,50 @@ else {
           : source === 'auto' ? [f.cn, f.cnAlt, f.intl].filter(Boolean)
           : [f.cn, f.cnAlt].filter(Boolean);
         const urls = await rankCandidates(id, name, rawUrls, source);
-        let lastErr = null, ok = false;
-        for (const url of urls) {
-          try {
-            await downloadOne(url, dest, (pct) =>
-              modelProgress({ id, file: name, pct, source }), signal);
-            /* 哈希校验：与官方登记SHA256比对，对不上删掉换地址，防病毒防篡改 */
-            const want = await expectedHash(f).catch(() => null);
-            if (want) {
+        let ok = false;
+        try {
+          const dlRes = await MDL.downloadWithFallback(urls, {
+            downloadOne: async (url, hasFallback) => {
+              signal.hasFallback = hasFallback;
+              await downloadOne(url, dest, (st) => {
+                if (typeof st === 'number') modelProgress({ id, file: name, pct: st, source });
+                else modelProgress({ id, file: name, pct: st.pct, source, host: st.host,
+                  speed: st.speed, eta: st.eta,
+                  note: '来源 ' + st.host + ' · ' + st.speed + ' · ' + st.eta });
+              }, signal);
+              const wantSize = f.sizeBytes || null;
+              if (wantSize && fs.existsSync(dest) &&
+                  Math.abs(fs.statSync(dest).size - wantSize) > 1024) {
+                try { fs.unlinkSync(dest); } catch (e) {}
+                throw new Error('文件大小对不上，已删除换地址重下');
+              }
+            },
+            verify: async () => {
+              const want = await expectedHash(f).catch(() => null);
+              if (!want) return null;
               modelProgress({ id, file: name, source, note: '下载完成，正在校验SHA256哈希…' });
               const got = await sha256File(dest);
               if (got !== want) {
                 try { fs.unlinkSync(dest); } catch (e) {}
-                throw new Error('SHA256哈希对不上，已删除该文件换地址重下');
+                try { fs.unlinkSync(dest + '.part'); } catch (e) {}
+                return false;
               }
               modelProgress({ id, file: name, source, note: 'SHA256哈希校验通过，无篡改' });
+              return true;
+            },
+            onEvent: (ev) => {
+              if (ev.type === 'switch' && ev.hasNext)
+                modelProgress({ id, file: name, source,
+                  note: ev.host + ' 失败/太慢（' + ev.error + '），自动切换下一地址断点续传…' });
             }
-            try { rememberModelSource(id, new URL(url).hostname); } catch (e) {}
-            ok = true; break;
-          } catch (e) {
-            lastErr = e;
-            if (String(e && e.message).includes('已取消')) throw e;
-          }
+          });
+          rememberModelSource(id, dlRes.host);
+          ok = true;
+        } catch (e) {
+          if (String(e && e.message).includes('已取消')) throw e;
+          throw e;
         }
-        if (!ok) throw lastErr || new Error('下载失败');
+        if (!ok) throw new Error('下载失败');
       }
       if (req.sha256) {
         const main = files.map(f => path.join(dir, path.basename(String(f.name))))
@@ -566,6 +628,28 @@ else {
   ipcMain.on('cr-model-cancel', () => {
     if (modelDlAbort && modelDlAbort.onabort) modelDlAbort.onabort();
   });
+  /* v3.54 删除模型（显眼可撤销）：移到 .trash-<id>-<时间>，撤销移回 */
+  ipcMain.handle('cr-model-delete', async (event, req) => {
+    const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
+    if (!id) throw new Error('模型参数无效');
+    const base = (await resolveModelDir(true)).dir;
+    const dir = path.join(base, id);
+    if (!fs.existsSync(dir)) return { ok: true, note: '本机没有这个模型文件' };
+    const trash = path.join(base, '.trash-' + id + '-' + Date.now());
+    fs.renameSync(dir, trash);
+    return { ok: true, trash, note: '已删除（移到回收站文件夹，可撤销）' };
+  });
+  ipcMain.handle('cr-model-delete-undo', async (event, req) => {
+    const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
+    const trash = String((req && req.trash) || '');
+    const base = (await resolveModelDir(true)).dir;
+    if (!id || path.dirname(trash) !== base || !path.basename(trash).startsWith('.trash-' + id + '-'))
+      throw new Error('撤销参数无效');
+    const dir = path.join(base, id);
+    if (fs.existsSync(dir)) throw new Error('模型文件夹已存在，不能撤销覆盖');
+    fs.renameSync(trash, dir);
+    return { ok: true, note: '已撤销删除，模型恢复' };
+  });
 
 
   /* ── v3.37 随时自动调用本地模型解释 ──
@@ -575,7 +659,7 @@ else {
      自动兜底外部AI/内置模型，不假装本地模型在跑。 */
   const { spawn } = require('child_process');
   const http = require('http');
-  let localModelProc = null, localModelReady = null, localModelFile = '';
+  let localModelProc = null, localModelReady = null, localModelFile = '', localModelKey = '';
   function walkFiles(dir, depth, out) {
     out = out || []; if (depth < 0) return out;
     try { fs.readdirSync(dir, { withFileTypes: true }).forEach(e => {
@@ -608,8 +692,9 @@ else {
       const data = body ? JSON.stringify(body) : null;
       const req = http.request({ host: '127.0.0.1', port: 18137, path: urlPath,
         method, timeout: timeoutMs || 120000,
-        headers: data ? { 'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(data) } : {} }, (res) => {
+        headers: Object.assign(data ? { 'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data) } : {},
+          localModelKey ? { Authorization: 'Bearer ' + localModelKey } : {}) }, (res) => {
         let text = ''; res.setEncoding('utf8');
         res.on('data', d => { text += d; });
         res.on('end', () => {
@@ -634,8 +719,11 @@ else {
         reason: 'Qwen已下载但缺llama.cpp运行时，已自动兜底' };
       localModelFile = found.file;
       const isUnified = /llama(\.exe)?$/i.test(runtime);
+      localModelKey = crypto.randomBytes(24).toString('hex');
+      /* 安全：只监听127.0.0.1、随机API密钥、不带RPC（禁用ggml-rpc-server） */
       const args = (isUnified ? ['serve'] : []).concat([
         '-m', found.file, '--host', '127.0.0.1', '--port', '18137',
+        '--api-key', localModelKey,
         '-c', '8192', '-ngl', '99', '--parallel', '1']);
       localModelProc = spawn(runtime, args, { cwd: path.dirname(runtime),
         windowsHide: true, stdio: 'ignore' });
