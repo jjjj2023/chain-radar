@@ -10,7 +10,7 @@
  * Node 可 require 纯函数（evaluateDaily/buildModel/cardsHTML）做单测。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.53';
+  var VERSION = '3.54';
   var DAY_MS = 86400000;
   var LEDGER_KEY = 'chainradar.decision.ledger.v1';
   var LEDGER_BACKUP_KEY = 'chainradar.decision.ledger.v1.corrupt-backup';
@@ -743,7 +743,7 @@
     return m;
   }
   function ensureMounted(doc, storage) {
-    var home = doc.getElementById('homeBody');
+    var home = doc.getElementById('decisionV327') || doc.getElementById('decisionBody');
     if (!home) return null;
     var existing = doc.getElementById('v327Cards');
     if (existing) return existing;
@@ -754,12 +754,7 @@
     var section = doc.createElement('section');
     section.id = 'v327Cards'; section.className = 'v327-wrap';
     section.setAttribute('aria-label', '今日决策三屏 v' + VERSION);
-    var wrap = home.querySelector('.home-wrap');
-    var v329card = wrap && wrap.querySelector('.v329-card');
-    if (v329card && v329card.nextSibling) wrap.insertBefore(section, v329card.nextSibling);
-    else if (v329card) wrap.appendChild(section);
-    else if (wrap) wrap.insertBefore(section, wrap.firstChild);
-    else home.insertBefore(section, home.firstChild);
+    home.appendChild(section); /* v3.54 今日决策独立版块容器 */
     renderInto(section, storage);
     return section;
   }
@@ -775,7 +770,7 @@
       mounting = false;
     }
     mount();
-    var home = document.getElementById('homeBody');
+    var home = document.getElementById('decisionBody');
     if (home && typeof MutationObserver !== 'undefined') {
       new MutationObserver(function () {
         if (!document.getElementById('v327Cards')) mount();
@@ -784,7 +779,7 @@
     setInterval(function () {
       var s = document.getElementById('v327Cards');
       if (!s) { mount(); return; }
-      var hv = document.getElementById('homeView');
+      var hv = document.getElementById('decisionView');
       if (hv && hv.hidden) return;
       if (s.contains(document.activeElement)) return;
       try { renderInto(s, storage); } catch (e) {}
