@@ -5,7 +5,7 @@
  * （刷新/渲染/提醒/模拟风控提示），不自动真实下单、不改真实交易参数。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.52';
+  var VERSION = '3.53';
   function num(x) { var n = Number(x); return isFinite(n) ? n : null; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function withTimeout(promise, ms, label) {

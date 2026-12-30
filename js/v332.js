@@ -4,7 +4,7 @@
  * 模型只作影子证据：下载了不等于启用喊单，验证门不过不影响正式提醒。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.52';
+  var VERSION = '3.53';
   var HF = 'https://huggingface.co/', MIRROR = 'https://hf-mirror.com/';
   function hfFiles(repo, names) {
     return names.map(function (n) {

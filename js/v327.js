@@ -1,4 +1,5 @@
-/* 链上雷达 v3.52 —— 今日决策三屏（结论先行版）
+/* 链上雷达 v3.53 —— 今日决策三屏（结论先行版）
+ * v3.53 焦点币日线不足200根强制弃权、冲突弃权账本记最终动作、校准样本接成绩单。
  * v3.52 修复灰字恒未知：接通日线数据管道（成交额前40候选池日线，
  * 只用已收盘日线，point-in-time=只用当时已知数据防未来函数），
  * 趋势分/覆盖率/概率先验/期望给真实数值；样本真不足写清还差多少。
@@ -9,7 +10,7 @@
  * Node 可 require 纯函数（evaluateDaily/buildModel/cardsHTML）做单测。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.52';
+  var VERSION = '3.53';
   var DAY_MS = 86400000;
   var LEDGER_KEY = 'chainradar.decision.ledger.v1';
   var LEDGER_BACKUP_KEY = 'chainradar.decision.ledger.v1.corrupt-backup';
@@ -65,7 +66,9 @@
    * 未收盘（今天这根）和未来时间戳一律拦截不用，并计数明示。 */
   function normBar(r) {
     if (Array.isArray(r)) {
-      return { t: num(r[0]), open: num(r[1]), high: num(r[2]), low: num(r[3]),
+      var at = num(r[0]);
+      if (at !== null && at < 1e12) at = at * 1000; /* v3.53 数组行秒级时间戳转毫秒 */
+      return { t: at, open: num(r[1]), high: num(r[2]), low: num(r[3]),
         close: num(r[4]), volume: num(r[5]) };
     }
     if (!r || typeof r !== 'object') return null;
@@ -164,7 +167,13 @@
     if (dc && focus) {
       var trendForDecide = focus.trend ? {
         score: focus.trend.score,
-        coverage: poolCoverage, /* 门槛口径：候选池日线覆盖率 */
+        /* v3.53 池覆盖率不能冒充焦点覆盖：门槛取池覆盖与焦点分量覆盖较小者，
+         * 两者都过 90% 才算过；各自数值分开保留供说明。 */
+        coverage: (poolCoverage === null || focus.trend.coverage === null ||
+            focus.trend.coverage === undefined)
+          ? null : Math.min(poolCoverage, focus.trend.coverage),
+        poolCoverage: poolCoverage,
+        focusCoverage: focus.trend.coverage,
         componentCoverage: focus.trend.coverage,
         bars: focus.barCount, pit: pit
       } : null;
@@ -194,6 +203,26 @@
       var compDir = composite.dir === '做多' ? 'LONG' : composite.dir === '做空' ? 'SHORT' : null;
       if (compDir && compDir !== action) compositeConflict = true;
     }
+    /* v3.53 焦点币日线不足（sufficient=false，如不足200根）不得给 LONG/SHORT：
+     * 池里别的币够不算数，强制弃权并写清根数。 */
+    var focusSufficient = !!(focus && focus.sufficient);
+    var insufficientReason = null;
+    if (focus && !focusSufficient) {
+      insufficientReason = focus.symbol + ' 日线只有 ' + focus.barCount + ' 根' +
+        (focus.barCount < MIN_BARS
+          ? '，不足 ' + MIN_BARS + ' 根（还差 ' + (MIN_BARS - focus.barCount) + ' 根）'
+          : '，但趋势分量覆盖不足') + '，强制弃权不给方向';
+      if (action === 'LONG' || action === 'SHORT') action = 'ABSTAIN';
+    }
+    if (compositeConflict) action = 'ABSTAIN';
+    /* v3.53 最终动作回写 decision（副本，原始冻结对象不动）：账本入账的是
+     * 最终 ABSTAIN，不是冲突前的 LONG/SHORT。rawAction 保留原判供对照。 */
+    var rawDecision = decision;
+    if (decision && decision.action !== action) {
+      decision = Object.assign({}, decision, { action: action,
+        rawAction: rawDecision.action, compositeConflict: compositeConflict,
+        focusSufficient: focusSufficient, insufficientReason: insufficientReason });
+    }
     var calibN = input.calibration && num(input.calibration.sampleSize) !== null
       ? num(input.calibration.sampleSize) : 0;
     return {
@@ -216,10 +245,12 @@
       pitOk: pitOk, pit: pit,
       entry: entry, stop: stop, target: target, atr: atr,
       composite: composite, compositeConflict: compositeConflict,
+      focusSufficient: focusSufficient, insufficientReason: insufficientReason,
+      focusCoverage: focus && focus.trend ? focus.trend.coverage : null,
       calibrationSample: calibN,
       calibrationNeed: Math.max(0, 30 - calibN),
-      decision: decision,
-      action: compositeConflict ? 'ABSTAIN' : action,
+      decision: decision, rawDecision: rawDecision,
+      action: action,
       failedCount: rows.filter(function (r) { return r.error; }).length
     };
   }
@@ -251,7 +282,10 @@
       reasons.push('日线覆盖率 ' + covTx + ' 没到 90%（' + daily.sufficientCount + '/' +
         daily.total + ' 个币有足够历史）');
     }
-    if (daily.trendScore === null) {
+    if (daily.focusSufficient === false) {
+      reasons.push(daily.insufficientReason ||
+        (sym + ' 日线只有 ' + daily.barCount + ' 根，不足 ' + MIN_BARS + ' 根'));
+    } else if (daily.trendScore === null) {
       reasons.push(sym + ' 日线只有 ' + daily.barCount + ' 根，不足 ' + MIN_BARS + ' 根算不出趋势分');
     } else if (Math.abs(daily.trendScore) < 40) {
       reasons.push(sym + ' 趋势分 ' + scoreTx + '，绝对值没到 40，趋势不够强');
@@ -545,10 +579,35 @@
     return root ? root.__CR_LEGACY_ORDER__ : false;
   }
 
+  /* v3.53 成绩单已决样本数（与 buildModel 成绩单同口径：有盈亏/金额/止损
+   * 能换算 R 的已平仓笔数）作概率校准样本，不再恒 0。入参 autosim 对象。 */
+  function calibrationSampleSize(autosim) {
+    if (!autosim || !Array.isArray(autosim.trades)) return 0;
+    var stopPct = autosim.config ? num(autosim.config.stopLossPct) : null;
+    if (stopPct === null || stopPct <= 0) return 0;
+    return autosim.trades.filter(function (t) {
+      return t && num(t.pnl) !== null && num(t.amountUsd) !== null && num(t.amountUsd) > 0;
+    }).length;
+  }
+  /* v3.53 入账用最终动作：daily 已就绪时以 daily.action 为准（综合冲突/
+   * 焦点不足时为 ABSTAIN），不把冲突前的 LONG/SHORT 写进账本。 */
+  function finalDecisionForLedger(m) {
+    if (!m || !m.decision) return m ? m.decision : null;
+    if (m.daily && m.daily.ready && m.daily.action &&
+        m.daily.action !== m.decision.action) {
+      return Object.assign({}, m.decision, { action: m.daily.action,
+        rawAction: m.decision.action,
+        compositeConflict: !!m.daily.compositeConflict,
+        focusSufficient: m.daily.focusSufficient,
+        insufficientReason: m.daily.insufficientReason || null });
+    }
+    return m.decision;
+  }
+
   var dailyCache = { at: 0, symbol: null, result: null, inflight: null, error: null, errorAt: 0 };
   /* api 可注入便于单测：{getTickers, getKlines}，默认 window.DataAPI。
    * 候选池=成交额前40+当前币；并发4；单币失败计入分母中文降级。 */
-  function fetchDailyPool(api, symbol, risk, now) {
+  function fetchDailyPool(api, symbol, risk, now, calibration) {
     now = num(now) || Date.now();
     symbol = symbol ? String(symbol).toUpperCase() : null;
     if (dailyCache.result && dailyCache.symbol === symbol && now - dailyCache.at < CACHE_MS) {
@@ -596,8 +655,11 @@
         return Promise.all(workers).then(function () { return pool; });
       })
       .then(function (pool) {
+        var calib = (calibration && typeof calibration === 'object')
+          ? calibration
+          : { sampleSize: num(calibration) !== null ? num(calibration) : 0 };
         var result = evaluateDaily({ now: Date.now(), symbol: symbol,
-          candidates: pool, risk: risk || {} });
+          candidates: pool, risk: risk || {}, calibration: calib });
         dailyCache = { at: Date.now(), symbol: symbol, result: result,
           inflight: null, error: null, errorAt: 0 };
         return result;
@@ -653,7 +715,8 @@
   function renderInto(section, storage) {
     var m = currentModel(storage);
     var info = m.decision
-      ? ensureTodayRecorded(storage, core(), m.decision, m.now, !!(m.daily && m.daily.ready))
+      ? ensureTodayRecorded(storage, core(), finalDecisionForLedger(m), m.now,
+          !!(m.daily && m.daily.ready))
       : { ok: false, count: null, error: m.decisionError };
     section.innerHTML = cardsHTML(m, info);
     var toggle = section.querySelector('#v327LegacyToggle');
@@ -666,7 +729,8 @@
     if (!m.daily && root && root.DataAPI) {
       var ui = readJSON(storage, UI_KEY) || {};
       var symbol = ui.symbol ? String(ui.symbol).toUpperCase() : null;
-      fetchDailyPool(root.DataAPI, symbol, currentRisk(storage, Date.now()))
+      fetchDailyPool(root.DataAPI, symbol, currentRisk(storage, Date.now()), null,
+        { sampleSize: calibrationSampleSize(readJSON(storage, AUTOSIM_KEY)) })
         .then(function () {
           var s = typeof document !== 'undefined' && document.getElementById('v327Cards');
           if (s) renderInto(s, storage);
@@ -738,6 +802,8 @@
     plainConclusion: plainConclusion, fetchDailyPool: fetchDailyPool,
     loadLedger: loadLedger, saveLedger: saveLedger,
     ensureTodayRecorded: ensureTodayRecorded, ensureMounted: ensureMounted,
+    calibrationSampleSize: calibrationSampleSize,
+    finalDecisionForLedger: finalDecisionForLedger, normBar: normBar,
     legacyOrderOn: legacyOrderOn,
     _resetDailyCache: function () {
       dailyCache = { at: 0, symbol: null, result: null, inflight: null, error: null, errorAt: 0 };

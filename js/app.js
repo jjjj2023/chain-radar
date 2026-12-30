@@ -459,6 +459,18 @@ function fundingInfo(d, t) {
     annualText: '年化 ' + (annual > 0 ? '+' : '') + annual.toFixed(1) + '%（中性约 +11%）' };
 }
 
+/* v3.53 猎杀区入参统一口径：funding 传 8h 小数（fundingPct8h/100），
+   与 v327 日线路径一致；旧版传 ticker.funding（HL 每小时小数）小 8 倍，
+   费率拥挤阈值/分项全错位。trendScore 无 aiScore 字段，用 24h 涨跌*4
+   兜底并钳制 ±100（旧版大涨币可达数百，分项权重失真）。 */
+function huntFunding(t) {
+  return t && num(t.fundingPct8h) != null ? num(t.fundingPct8h) / 100 : null;
+}
+function huntTrendScore(t) {
+  t = t || {};
+  return Math.max(-100, Math.min(100, (t.change || 0) * 4));
+}
+
 /* ── 共识（共识分）/ 分歧 / 信号可信度与风险 / 一句话解读 ── */
 function normConsensus(raw) {
   if (raw == null) return null;
@@ -818,7 +830,7 @@ function processAnnotLog(markers) {
 function annotLogCardHTML() {
   var V = window.CRV328;
   if (!V) return '';
-  if (!annotLog) return '<div class="pane-card"><h3>聪明钱标注日志 <span class="ver-badge">v3.52</span></h3>' +
+  if (!annotLog) return '<div class="pane-card"><h3>聪明钱标注日志 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">' + esc(annotLogError || '标注日志暂不可用') + '</p></div>';
   var entries = annotLog.entries(), sc = V.scorecard(entries), ver = annotLog.verify();
   function aggTx(a) { return a.total ? ('对 ' + a.correct + ' / 错 ' + a.wrong +
@@ -841,7 +853,7 @@ function annotLogCardHTML() {
       '</b> ' + esc(fmtUsd(a.sizeUsd)) + ' ' + esc(shortAddr(a.address)) + '</span>' +
       '<b class="num" style="text-align:right">' + esc(status) + '</b></div>';
   }).join('');
-  return '<div class="pane-card"><h3>聪明钱标注日志 · 回测对错 <span class="ver-badge">v3.52</span></h3>' +
+  return '<div class="pane-card"><h3>聪明钱标注日志 · 回测对错 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">只追加哈希链防马后炮：标注首次见到即锁定方向/时间/金额/地址，事后改不了' +
     '（校验 ' + (ver.ok ? '通过 ✓' : '失败：' + esc(ver.reason || '')) + '，账本头 ' +
     esc(String(annotLog.head()).slice(0, 12)) + '…）。只记实时标注（10分钟内），历史不回填；' +
@@ -928,7 +940,7 @@ function shadowCardHTML() {
     : shadowState.direction + ' · 涨概率 ' + (shadowState.probUp * 100).toFixed(1) +
       '%（未来4根K线）' + (shadowState.kronosProb != null
         ? ' · Kronos涨概率 ' + (shadowState.kronosProb * 100).toFixed(1) + '%' : '');
-  return '<div class="pane-card"><h3>Kronos + LightGBM 影子模型 <span class="ver-badge">v3.52</span></h3>' +
+  return '<div class="pane-card"><h3>Kronos + LightGBM 影子模型 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">影子对照<b>不下单、不跟单</b>，只记预测到期验对错。LightGBM 本地真跑：' +
     esc(meta ? meta.trainedOn + '，' + meta.trees + '棵小树；' + meta.validation : '模型未加载') + '。</p>' +
     '<div class="pro-stat"><span>当前影子预测（' + esc(state.symbol) + ' ' + esc(state.period) +
@@ -1096,10 +1108,10 @@ function applyChart(i) {
     var hSym = i === 0 ? state.mainSymbol : state.subSymbols[i - 1];
     var hT = state.tickers[hSym] || {};
     var hz = window.CRHunting ? CRHunting.compute(d.candles || [],
-      { price: hT.price, funding: hT.funding }) : null;
+      { price: hT.price, funding: huntFunding(hT) }) : null;
     if (hz) { hz.symbol = hSym;
-      hz.comp = CRHunting.composite(d.candles || [], { hunt: hz, funding: hT.funding,
-        trendScore: hT.aiScore != null ? hT.aiScore : (hT.change || 0) * 4 });
+      hz.comp = CRHunting.composite(d.candles || [], { hunt: hz, funding: huntFunding(hT),
+        trendScore: huntTrendScore(hT) });
       huntCache[hSym] = { at: Date.now(), z: hz }; }
     if (inst.setHuntingZones) inst.setHuntingZones(hz);
   } catch (e) {}
@@ -1364,8 +1376,17 @@ function snapshotMulti() {
     activeChart: state.activeChart, symbol: state.symbol, period: state.period,
     cellViewedAt: state.cellViewedAt.slice() };
 }
+function clearZoomState() { /* v3.53 删除/清空多图同步放大状态 */
+  var wrap = $('chartWrap');
+  if (wrap) { wrap.classList.remove('zoom');
+    for (var j = 0; j < 6; j++) { var c = $('chartCell' + (j + 1));
+      if (c) c.classList.remove('zoomed'); } }
+  var back = $('btnBackMulti'); if (back) back.hidden = true;
+  state.prevLayout = 0;
+}
 function restoreMulti(snap) {
   if (!snap) return;
+  clearZoomState();
   state.layout = snap.layout; state.mainSymbol = snap.mainSymbol; state.mainPeriod = snap.mainPeriod;
   state.subSymbols = snap.subSymbols.slice(); state.subPeriods = snap.subPeriods.slice();
   state.activeChart = snap.activeChart; state.symbol = snap.symbol; state.period = snap.period;
@@ -1401,7 +1422,13 @@ function deleteChartCell(i) {
   var snap = snapshotMulti(), gone = syms[i];
   syms.splice(i, 1); pers.splice(i, 1);
   state.cellViewedAt.splice(i, 1); state.cellViewedAt.push(0);
-  applyCells(syms, pers, i === 0 ? 0 : Math.min(state.activeChart, syms.length - 1));
+  clearZoomState(); /* 删后不能靠「返回多图」复活已删版块 */
+  /* v3.53 activeChart 修正：删当前之前的版块时递减跟随同一币；
+   * 删当前版块停在同下标（下一版块）或末尾。 */
+  var active = state.activeChart;
+  if (i < active) active -= 1;
+  else if (i === active) active = Math.min(i, syms.length - 1);
+  applyCells(syms, pers, active);
   showUndoBar('已删除 ' + gone + ' 版块，还剩 ' + syms.length + ' 张图', snap);
   return true;
 }
@@ -1410,6 +1437,7 @@ function clearMultiCharts() {
   var snap = snapshotMulti();
   var sym = cellSymbols()[state.activeChart] || state.mainSymbol;
   var per = state.activeChart === 0 ? state.mainPeriod : state.subPeriods[state.activeChart - 1];
+  clearZoomState(); /* 清空后隐藏返回多图、清 prevLayout，防复活旧版块 */
   applyCells([sym], [per || '1h'], 0);
   showUndoBar('已清空多图，只留 ' + sym, snap);
   return true;
@@ -1609,7 +1637,7 @@ function renderSmartValue(errMsg) {
   var el = $('smartValue'); if (!el) return;
   var act = state.smartActivity;
   if (!act) {
-    el.innerHTML = '<div class="sv-concl">聪明钱现在在干什么 <span class="ver-badge">v3.52</span></div>' +
+    el.innerHTML = '<div class="sv-concl">聪明钱现在在干什么 <span class="ver-badge">v3.53</span></div>' +
       '<p class="sv-meta">' + esc(errMsg || '正在汇总聪明钱地址近24h开平仓动作，稍后自动刷新…') +
       ' <button class="mini-btn" id="svRetry">立即重试</button></p>';
     onEl('svRetry', function () { refreshSmartActivity(); toast('正在刷新聪明钱动作…'); });
@@ -1632,7 +1660,7 @@ function renderSmartValue(errMsg) {
   }).join('');
   el.innerHTML =
     '<div class="sv-concl">聪明钱现在在干什么：<span class="sv-stance">' + esc(act.stance) + '</span> · ' +
-    esc(act.conclusion) + ' <span class="ver-badge">v3.52</span></div>' +
+    esc(act.conclusion) + ' <span class="ver-badge">v3.53</span></div>' +
     '<p class="sv-meta"><b>真实样本：地址池 ' + (act.addressCount || '--') + ' 个地址 · 近24h活跃 ' +
     (act.sample ? act.sample.addresses : '--') + ' 个</b> · ' + esc((act.sampleInfo && act.sampleInfo.tierNote) ||
       ('聪明钱地址池 ' + (act.addressCount || (act.sample ? act.sample.addresses : '--')) + ' 个')) +
@@ -1735,7 +1763,7 @@ function renderCopyTrader() {
     (dash && dash.history) || [], (dash && dash.positions) || []);
   var paperRunning = !!(st && st.paper && st.paper.running);
   var realOn = copyFollowStore.realEnabled();
-  el.innerHTML = '<div class="pane-card"><h3>跟单员模式 <span class="ver-badge">v3.52</span>' +
+  el.innerHTML = '<div class="pane-card"><h3>跟单员模式 <span class="ver-badge">v3.53</span>' +
     '<span class="tag ' + (paperRunning ? 'on' : 'off') + '">模拟跟单' + (paperRunning ? '运行中' : '未开启') + '</span>' +
     '<span class="tag ' + (realOn ? 'off' : 'on') + '">真实跟单' + (realOn ? '已开启' : '默认关') + '</span></h3>' +
     '<p class="muted small">跟单员按评级分排序（胜率样本加权+30天盈亏+ROI+账户规模）。点「一键跟单」默认<b>模拟跟单</b>（假钱）；' +
@@ -2674,7 +2702,7 @@ function bindAutoSimCard() {
   if ($('btnAsShare')) $('btnAsShare').onclick = function () {
     shareToAmani('链上雷达自动模拟胜率反馈（请优化下一版）', autoSimFeedback()); };
   onEl('btnAsCopy', function () { copyText(autoSimFeedback()); });
-  onEl('btnAsExport', function () { downloadText('链上雷达-自动模拟日志胜率-v3.52.md', autoSimFeedback()); });
+  onEl('btnAsExport', function () { downloadText('链上雷达-自动模拟日志胜率-v3.53.md', autoSimFeedback()); });
   if ($('btnAsClear')) $('btnAsClear').onclick = function () {
     if (window.confirm('清空自动模拟日志与胜率？')) { autoSim.clear(); renderPaper(); toast('已清空'); } };
 }
@@ -2702,7 +2730,7 @@ function autoSimTick() {
   autoSimStopCheck(); /* 进单前先结算过期/超止损持仓 */
   if (!autoSim.config().enabled || !state.tickerList.length) return;
   var simList = state.tickerList.filter(function (t) {
-    var hz2 = huntCache[t.symbol] && huntCache[t.symbol].z;
+    var hz2 = huntFresh(t.symbol);
     if (hz2 && hz2.comp && hz2.comp.score < 55) return false; /* 综合强度未达标弃权 */
     if (hz2 && hz2.tooClose) { /* 猎杀区太近：本轮弃权并记录，不改策略阈值 */
       if (!autoSimTick._huntLog) autoSimTick._huntLog = {};
@@ -3021,7 +3049,7 @@ var analysisAiNote = '';
 function analysisMeta() {
   var ua = (navigator.userAgent || '').slice(0, 140);
   var dev = /Android/i.test(ua) ? '安卓' : /Windows/i.test(ua) ? 'Windows PC' : '浏览器';
-  return { version: '3.52', device: dev + ' · ' + window.innerWidth + 'x' + window.innerHeight + ' · ' + ua,
+  return { version: '3.53', device: dev + ' · ' + window.innerWidth + 'x' + window.innerHeight + ' · ' + ua,
     exportedAt: Date.now(), range: '本地记录全部（Bug 去重后最多保留 200 类）' };
 }
 function currentOptimization() {
@@ -3279,7 +3307,7 @@ function renderKlineOpt() {
   });
   onEl('annotLogExport', function () {
     if (annotLog && window.CRV328)
-      downloadText('链上雷达-聪明钱标注日志-v3.52.md',
+      downloadText('链上雷达-聪明钱标注日志-v3.53.md',
         CRV328.logExportText(annotLog.entries(), annotLog.head()));
   });
 }
@@ -3373,7 +3401,7 @@ function renderCoinMonitor() {
     '<button class="cm-cap-btn" data-cm-collapse title="收起成小圆点/展开">–</button></div>' +
     '<div class="cm-detail"' + (detailWasOpen ? '' : ' hidden') + '><div class="cm-mode' +
     (cfg.scope === 'all' ? ' cm-all' : '') + '">' + esc(modeTx) +
-    ' <span class="ver-badge">v3.52</span></div>' +
+    ' <span class="ver-badge">v3.53</span></div>' +
     (mons.length ? '<div class="cm-list">' + mons.map(function (m) {
       return '<span class="cm-chip' + (m.symbol === state.symbol ? ' on' : '') +
         (m.enabled ? '' : ' off') + '"><button data-cm-goto="' + esc(m.symbol) + '" title="切换到该币K线">' +
@@ -3415,6 +3443,15 @@ var signalBannerTimer = null;
 
 /* ═══ v3.51 全市场猎杀区榜：共用K线缓存/请求合并，错峰扫描不打风暴 ═══ */
 var huntCache = {}, huntRowsCache = null, huntScanning = false;
+/* v3.53 猎杀区缓存 TTL 15 分钟：过期视为无数据——不拦自动模拟、
+   不在提醒/Amani 里报旧距离（旧版无 TTL，几小时前的猎杀区还生效）。 */
+var HUNT_CACHE_TTL_MS = 15 * 60000;
+function huntFresh(sym, now) {
+  var e = huntCache[sym];
+  if (!e || !e.z) return null;
+  if ((now || Date.now()) - e.at > HUNT_CACHE_TTL_MS) return null;
+  return e.z;
+}
 function huntFmtZone(z, sign) {
   if (!z) return '<span class="muted">无明显区</span>';
   return sign + z.distPct.toFixed(2) + '% 强度' + z.strength +
@@ -3505,10 +3542,10 @@ async function scanHuntingBoard() {
         raw = await chartInflight[ck];
       }
       var cs = normCandles(raw);
-      var z = cs.length ? CRHunting.compute(cs, { price: t.price, funding: t.funding }) : null;
-      if (z) { z.symbol = sym; z.funding = t.funding; z.oi = t.oi;
-        z.comp = CRHunting.composite(cs, { hunt: z, funding: t.funding,
-          trendScore: t.aiScore != null ? t.aiScore : (t.change || 0) * 4 });
+      var z = cs.length ? CRHunting.compute(cs, { price: t.price, funding: huntFunding(t) }) : null;
+      if (z) { z.symbol = sym; z.funding = huntFunding(t); z.oi = t.oi;
+        z.comp = CRHunting.composite(cs, { hunt: z, funding: huntFunding(t),
+          trendScore: huntTrendScore(t) });
         huntLogEvent(sym, z, z.comp);
         huntCache[sym] = { at: Date.now(), z: z }; rows.push(z); }
     }
@@ -3539,7 +3576,7 @@ function showSignalAlert(a, isTest) {
   var title = a.type === 'anomaly' ? a.symbol + ' 异动提醒' + (px != null ? ' · ' + fmtPrice(px) : '')
     : a.symbol + ' ' + a.direction + '信号 强度' + a.strength + (px != null ? ' · 价格 ' + fmtPrice(px) : '');
   var body = dateTimeStr(a.time) + ' · ' + a.basis + ' · 点开加入多图K线';
-  try { var hz1 = huntCache[a.symbol] && huntCache[a.symbol].z;
+  try { var hz1 = huntFresh(a.symbol);
     if (hz1 && hz1.tooClose) body += ' · ⚠猎杀区太近·风险高（' + hz1.nearest.name + ' ' +
       hz1.nearest.distPct.toFixed(2) + '%）：' + hz1.waitText;
     else if (hz1 && hz1.nearest) body += ' · 最近猎杀区 ' + hz1.nearest.name + ' ' +
@@ -3732,12 +3769,12 @@ function renderAnalysis() {
   var head = '<div class="ana-head"><div class="seg ana-seg">' +
     '<button data-ana-tab="bug" class="' + (analysisTab === 'bug' ? 'on' : '') + '">Bug 总结</button>' +
     '<button data-ana-tab="opt" class="' + (analysisTab === 'opt' ? 'on' : '') + '">优化总结</button></div>' +
-    '<span class="muted small">链上雷达 v3.51 · AI 自动分析 · 当前 ' + esc(state.symbol) + ' ' + esc(state.period) + ' · 本地规则引擎' +
+    '<span class="muted small">链上雷达 v3.53 · AI 自动分析 · 当前 ' + esc(state.symbol) + ' ' + esc(state.period) + ' · 本地规则引擎' +
     (aiConfig() && aiConfig().url ? '（已配置外部 AI，可点润色）' : '（未配置外部 AI，不联网）') + '</span>' +
     '<span class="spacer"></span><button class="btn sm" id="btnAnaExplain">AI 解读当前K线</button>' +
     '<button class="btn ghost sm" id="btnAnaRefresh">重新生成</button></div>' +
     '<div class="pane-card" style="margin-bottom:10px"><h3>' + esc(state.symbol) + ' ' + esc(state.period) +
-    ' 当前图解读（v3.51）</h3><p class="ana-line" style="white-space:pre-line">' + esc(explainCurrentChart('解读当前K线图和币种')) + '</p></div>';
+    ' 当前图解读（v3.53）</h3><p class="ana-line" style="white-space:pre-line">' + esc(explainCurrentChart('解读当前K线图和币种')) + '</p></div>';
   var body = '';
   if (analysisTab === 'bug') {
     var s = A.store.summarize(), h = s.health;
@@ -3817,7 +3854,7 @@ function renderAnalysis() {
     copyText(b.dataset.anaCopy === 'bug' ? bugReportText() : optReportText()); }; });
   $$('#bp-analysis [data-ana-export]').forEach(function (b) { b.onclick = function () {
     var kind = b.dataset.anaExport;
-    downloadText('链上雷达-' + (kind === 'bug' ? 'Bug总结' : '优化总结') + '-v3.52.md',
+    downloadText('链上雷达-' + (kind === 'bug' ? 'Bug总结' : '优化总结') + '-v3.53.md',
       kind === 'bug' ? bugReportText() : optReportText()); }; });
   if ($('btnAnaMark')) $('btnAnaMark').onclick = function () {
     var t = window.prompt('简单说一下哪里有问题（如：点下单没反应、K线重叠）：', '');
@@ -4185,7 +4222,7 @@ function v329Tick() {
   v329Scan(false);
 }
 function v329CardHtml() {
-  if (!window.CRV329) return '<section class="home-card v329-card"><h3>山寨做空80分 <span class="ver-badge">v3.52</span></h3><p class="muted small">模块未加载，点刷新重试。</p></section>';
+  if (!window.CRV329) return '<section class="home-card v329-card"><h3>山寨做空80分 <span class="ver-badge">v3.53</span></h3><p class="muted small">模块未加载，点刷新重试。</p></section>';
   var sc = v329.sim ? v329.sim.scorecard() : null;
   var pos = v329.sim ? v329.sim.positions() : [];
   var pend = v329.sim ? v329.sim.pending() : [];
@@ -4202,7 +4239,7 @@ function v329CardHtml() {
   }
   var ageTx = v329.at ? Math.max(0, Math.round((Date.now() - v329.at) / 1000)) + '秒前扫描' : '尚未扫描';
   var html = '<section class="home-card v329-card" aria-label="山寨做空80分">' +
-    '<h3>山寨只做空 · 80分才报 <span class="ver-badge">v3.52</span></h3>' +
+    '<h3>山寨只做空 · 80分才报 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="v329-note"><b>80分是证据门槛，不是80%胜率保证。</b>只做空山寨，排除BTC/ETH/SOL/稳定/包装币；' +
     '&lt;80只记影子不报不开仓。默认模拟、真实默认关，多币并行（上限5仓）。' + ageTx +
     (v329.running ? ' · 扫描中…' : '') + '</p>' +
@@ -4273,7 +4310,7 @@ function bindV329() {
     v329.sim.resume(Date.now()); v329Persist(); renderHome(); toast('模拟已恢复（真实仍关）');
   });
   onEl('v329Export', function () {
-    if (v329.sim) downloadText('链上雷达-山寨做空80分成绩单-v3.52.md', v329.sim.exportText());
+    if (v329.sim) downloadText('链上雷达-山寨做空80分成绩单-v3.53.md', v329.sim.exportText());
   });
   $$('[data-v329-sym]').forEach(function (n) {
     n.onclick = function () { selectSymbol(n.dataset.v329Sym); setMobileTab('chart'); setView('terminal'); };
@@ -4321,7 +4358,7 @@ function renderHome() {
       '</td><td class="num">' + (r.liquidationUsd == null ? '未知' : fmtUsd(r.liquidationUsd)) + '</td></tr>';
   }).join('');
   el.innerHTML = '<div class="home-wrap">' +
-    '<div class="home-head"><h2>首页 <span class="ver-badge">v3.52</span></h2>' +
+    '<div class="home-head"><h2>首页 <span class="ver-badge">v3.53</span></h2>' +
     '<span class="muted small">山寨只做空80分才报 · 机会 · 自选异动 · 风险。默认模拟，真实默认关。</span>' +
     '<button class="btn sm" id="homeRefresh" style="margin-left:auto">刷新</button></div>' +
     v329CardHtml() +
@@ -4450,7 +4487,7 @@ function storageCardHTML() {
   }
   var degrade = G.lastDegrade
     ? '<p class="muted small" style="color:#fbbf24">⚠ ' + esc(G.lastDegrade.text) + '</p>' : '';
-  return '<div class="mine-card" id="storageCard"><h3>日志占用与保留 <span class="ver-badge">v3.52</span></h3>' +
+  return '<div class="mine-card" id="storageCard"><h3>日志占用与保留 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">本机存储共 <b class="num">' + G.fmtBytes(u.total) + '</b>；其中日志 <b class="num">' +
     ls.count + ' 条 · ' + G.fmtBytes(ls.bytes) + '</b>。默认<b>无限制</b>保留，日志太多你自己删；' +
     '只有本机存储真写满时才自动清理最旧缓存/日志并提示，保证软件能打开。设置、自选、模拟持仓、成绩单和账本永不自动删除。</p>' +
@@ -4468,10 +4505,10 @@ function storageCardHTML() {
 function renderMine() {
   $('mineBody').innerHTML =
     storageCardHTML() + '<div id="cr332Models"></div>' +
-    '<div class="mine-card"><h3>飞机群组 <span class="ver-badge">v3.52</span></h3>' +
+    '<div class="mine-card"><h3>飞机群组 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">交流行情、反馈问题、获取更新消息。</p>' +
     '<div class="btn-row"><a class="btn sm" style="background:#229ed9;color:#fff;text-decoration:none" href="https://t.me/lianshangleida" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-3px;margin-right:7px"><path d="M21.9 4.4 19 19.1c-.2 1-.8 1.2-1.7.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.4-4.7L18.4 7c.4-.3-.1-.5-.6-.2L7.3 13.4 2.8 12c-1-.3-1-1 .2-1.4l17.7-6.8c.8-.3 1.5.2 1.2.6z"/></svg>点我加入飞机群组</a></div></div>' +
-    '<div class="mine-card"><h3>出错反馈修复 <span class="ver-badge">v3.52</span></h3>' +
+    '<div class="mine-card"><h3>出错反馈修复 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">出错/崩溃会自动记录并生成脱敏反馈包。点一下提交，Amani 每天自查时查看并修复更新；没有服务器，不能后台自动发送，需要你点一次提交。</p>' +
     '<div class="btn-row"><button class="btn sm" id="mineFbIssue">出错一键反馈修复</button>' +
     '<button class="btn ghost sm" id="mineFbTg">复制发飞机群</button>' +
@@ -4497,7 +4534,7 @@ function renderMine() {
     '<button class="btn ghost sm" id="mineMoreOrder">下单</button>' +
     '<button class="btn ghost sm" id="mineMorePro">专业</button>' +
     '<button class="btn ghost sm" id="mineMoreAlerts">提醒中心</button></div></div>' +
-    '<div class="mine-card"><h3>新手与支持 <span class="ver-badge">v3.52</span></h3>' +
+    '<div class="mine-card"><h3>新手与支持 <span class="ver-badge">v3.53</span></h3>' +
     '<p class="muted small">新手引导 5 步 · 功能百科 · 更新日志 · 意见反馈，收费级配套齐全。</p>' +
     '<div class="btn-row"><button class="btn sm" id="mineOnboard">新手引导</button>' +
      '<button class="btn ghost sm" id="mineChangelog">更新日志</button>' +
@@ -4512,7 +4549,7 @@ function renderMine() {
     '<button class="btn sm" id="mineAgent">打开 Amani 智能体</button></div>' +
     '<p class="muted small" style="margin-top:9px">全部功能免费开放、无数量限制；数据为公开接口展示，非投资建议。</p>' +
     '<button class="btn ghost sm" id="mineTip">打赏支持 / 解锁</button>' +
-    '<p class="muted small" style="margin-top:6px">当前版本：<b>链上雷达 ChainRadar v3.51 · ' +
+    '<p class="muted small" style="margin-top:6px">当前版本：<b>链上雷达 ChainRadar v3.53 · ' +
     '试用+打赏解锁' + '</b></p></div>';
   try { if (window.CRV332) CRV332.render($('cr332Models')); } catch (e) {}
   onEl('mineGoMarket', function () { setMobileTab('market'); });
@@ -4718,7 +4755,7 @@ function currentAIContext() {
 }
 function explainCurrentChart(q) {
   var base = window.CRAnalysis.explainChartContext(currentAIContext(), q || '解读当前K线图和币种');
-  try { var hz0 = huntCache[state.symbol] && huntCache[state.symbol].z;
+  try { var hz0 = huntFresh(state.symbol);
     if (hz0) base += '\n猎杀区（' + hz0.source + '）：' +
       (hz0.upper ? '上方空头猎杀区 +' + hz0.upper.distPct.toFixed(2) + '% 强度' + hz0.upper.strength + '（' + hz0.upper.labels.join('/') + '）' : '上方无明显猎杀区') + '；' +
       (hz0.lower ? '下方多头猎杀区 -' + hz0.lower.distPct.toFixed(2) + '% 强度' + hz0.lower.strength + '（' + hz0.lower.labels.join('/') + '）' : '下方无明显猎杀区') +
@@ -4737,7 +4774,7 @@ function explainCurrentChart(q) {
 }
 function enterAmani() {
   agentUnread = 0; renderAgentBadges();
-  var am=$('agentMode'); if(am) am.textContent = 'v3.51 · ' + state.symbol + ' ' + state.period + ' · ' + agentModeText();
+  var am=$('agentMode'); if(am) am.textContent = 'v3.53 · ' + state.symbol + ' ' + state.period + ' · ' + agentModeText();
   var tg=$('autoModelToggle'); if(tg) tg.checked = settings.autoModelExplain !== false;
   aiManagerRun('进入Amani版块', true);
   var chat=$('agentChat'); if(chat) chat.scrollTop = chat.scrollHeight;
@@ -4805,17 +4842,17 @@ function renderAiManagerBoard(result, running) {
   var mode = settings.aiManagerMode || 'assist';
   var modeTx = mode === 'off' ? '已关' : mode === 'observe' ? '观察模式（只报告不动手）' : '辅助模式（自动刷新/提醒，不真实下单）';
   if (running) {
-    el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.52</b><span class="aim-running">多模型与各功能并行运行中…</span></div>' +
+    el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.53</b><span class="aim-running">多模型与各功能并行运行中…</span></div>' +
       '<p class="muted small">' + esc(modeTx) + ' · LightGBM / Kronos / Chronos / CryptoBERT / Qwen解释 / 行情 / 聪明钱 / 风险 / 跟单 / 数据 / 快讯同时跑，单车道超时不阻塞其他。</p>';
     return;
   }
   if (!result) {
-    el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.52</b><span>' + esc(modeTx) + '</span></div>' +
+    el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.53</b><span>' + esc(modeTx) + '</span></div>' +
       '<p class="muted small">点「立即并行巡检」或对 Amani 说「AI调度全面巡检」，这里会逐条显示每个模型和功能车道的状态、耗时与结论。</p>';
     return;
   }
   var f = result.fusion;
-  el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.52</b><span>' + esc(modeTx) + '</span></div>' +
+  el.innerHTML = '<div class="aim-head"><b>AI 调度中心 v3.53</b><span>' + esc(modeTx) + '</span></div>' +
     '<div class="aim-decision"><b>' + esc(state.symbol) + ' ' + esc(f.decision) + '</b>' +
     '<span>证据分 ' + f.score + ' · 置信 ' + f.confidence + ' · 覆盖 ' + f.coverage + '% · 冲突 ' +
     Math.round(f.conflict * 100) + '% · 风险 ' + (f.risk == null ? '--' : f.risk) + '</span>' +
@@ -5007,7 +5044,7 @@ function showLatestAnswer(text, kind, question) {
   if (qEl) { qEl.hidden = !question; qEl.textContent = question ? '你问：' + question : ''; }
   tx.textContent = text;
   var t = state.tickers[state.symbol] || {};
-  if (meta) meta.textContent = 'v3.51 · ' + state.symbol + ' ' + state.period +
+  if (meta) meta.textContent = 'v3.53 · ' + state.symbol + ' ' + state.period +
     ' 现价 ' + fmtPrice(t.price) + ' · ' + timeStr(Date.now()) + ' · ' + agentModeText() +
     '。本地模型快且隐私，API通常更聪明；来源以回答内标注为准。';
   flashLatestAnswer();
@@ -5028,7 +5065,7 @@ function agentSay(text, who, kind) {
   div.textContent = text;
   if (who !== 'me') { var src = document.createElement('span'); src.className = 'm-src';
     var t = state.tickers[state.symbol] || {};
-    src.textContent = 'v3.51 · 依据 ' + state.symbol + ' ' + state.period + ' 现价 ' + fmtPrice(t.price) +
+    src.textContent = 'v3.53 · 依据 ' + state.symbol + ' ' + state.period + ' 现价 ' + fmtPrice(t.price) +
       ' · ' + timeStr(Date.now()) + ' · ' + agentModeText();
     div.appendChild(src); }
   chat.appendChild(div);
@@ -7024,7 +7061,7 @@ function renderPro() {
   try { drawings = state.charts[0] && state.charts[0].getDrawings ? state.charts[0].getDrawings() : []; } catch (e) {}
   var bt = proBacktest;
   el.innerHTML = '<div class="pro-grid">' +
-    '<div class="pane-card"><h3>AI 资金解读 · ' + esc(state.symbol) + ' <span class="ver-badge">v3.52</span></h3>' +
+    '<div class="pane-card"><h3>AI 资金解读 · ' + esc(state.symbol) + ' <span class="ver-badge">v3.53</span></h3>' +
       (interp ? '<p class="pro-line"><b>' + esc(interp.conclusion) + '</b></p>' +
         interp.evidence.map(function (x) { return '<p class="pro-ev">· ' + esc(x.text) + '</p>'; }).join('') +
         (interp.risks || []).map(function (x) { return '<p class="pro-ev">⚠ ' + esc(x) + '</p>'; }).join('')
@@ -7210,7 +7247,7 @@ function scorecardHTML() {
       '<b class="' + cls(t.pnlPct) + '" style="margin-left:auto">' + fmtPct(t.pnlPct) + '</b></div>';
   }).join('') : '<p class="muted small">暂无已完成的历史信号样本。</p>';
   return '<div class="pane-card"><h3>信号成绩单 · ' + esc(state.symbol) + ' ' + esc(state.period) +
-    ' <span class="ver-badge">v3.52</span>' + helpBtn('scorecard') + '</h3>' +
+    ' <span class="ver-badge">v3.53</span>' + helpBtn('scorecard') + '</h3>' +
     backtestSummaryHTML(bt) + rows +
     '<p class="muted small" style="margin-top:8px">' + esc(bt ? bt.note : '') +
     ' 亏损如实展示，不藏单。</p></div>';
@@ -7284,7 +7321,7 @@ async function renderAdvisor() {
   var t0 = performance.now();
   el.innerHTML =
     '<div class="pane-grid adv-grid">' +
-    '<div class="pane-card adv-main"><h3>AI 参谋 · ' + esc(sym) + ' <span class="ver-badge">v3.52</span>' +
+    '<div class="pane-card adv-main"><h3>AI 参谋 · ' + esc(sym) + ' <span class="ver-badge">v3.53</span>' +
     helpBtn('advisor') + '<span class="tag ' + (adv.composite > 10 ? 'on' : adv.composite < -10 ? 'off' : '') + '">' +
     esc(adv.stance) + (adv.composite == null ? '' : ' ' + (adv.composite > 0 ? '+' : '') + adv.composite) + '</span>' +
     '<button class="btn ghost sm" id="btnAdvRefresh" style="margin-left:auto">刷新参谋</button></h3>' +
@@ -7358,7 +7395,7 @@ function renderSmart2() {
   var combo = v312Cache.comboResult;
   el.innerHTML =
     '<div class="pane-card smart2-card"><h3>聪明钱 2.0 · 地址分级 / 组合回测 / 共识时间线 ' +
-    '<span class="ver-badge">v3.52</span>' + helpBtn('smart2') +
+    '<span class="ver-badge">v3.53</span>' + helpBtn('smart2') +
     '<span class="muted small">勾选地址做组合跟单模拟回测（等权、扣费滑）</span></h3>' +
     (graded.length ? '<div class="smart2-grades">' + graded.map(function (x) {
       var a = x.leader.address, checked = sel.indexOf(a) >= 0;
@@ -7444,7 +7481,7 @@ function showOnboarding(force) {
   document.body.appendChild(card);
   function paint() {
     var s = CRV312.ONBOARD_STEPS[step];
-    card.innerHTML = '<div class="onboard-head"><b>新手引导 <span class="ver-badge">v3.52</span></b>' +
+    card.innerHTML = '<div class="onboard-head"><b>新手引导 <span class="ver-badge">v3.53</span></b>' +
       '<span class="muted small">' + (step + 1) + ' / ' + CRV312.ONBOARD_STEPS.length + '</span>' +
       '<button class="icon-btn sm" id="onboardSkip" aria-label="跳过引导">✕</button></div>' +
       '<h3>' + esc(s.title) + '</h3><p>' + esc(s.text) + '</p>' +
@@ -7467,7 +7504,7 @@ function openSheetModal(id, title, bodyHTML) {
   if (!m) {
     m = document.createElement('div'); m.id = id;
     m.innerHTML = '<div class="ai-sheet" role="dialog" aria-label="' + esc(title) + '">' +
-      '<div class="drawer-head"><h2>' + esc(title) + ' <span class="ver-badge">v3.52</span></h2>' +
+      '<div class="drawer-head"><h2>' + esc(title) + ' <span class="ver-badge">v3.53</span></h2>' +
       '<button class="icon-btn" data-close-sheet aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button></div>' +
       '<div class="ai-detail-body" data-sheet-body></div></div>';
     document.body.appendChild(m);
@@ -7509,7 +7546,7 @@ function openFeedback() {
   }
   onEl('fbShare', function () { var t = fbText(); if (t) shareToAmani('链上雷达意见反馈（请优化下一版）', t); });
   onEl('fbCopy', function () { var t = fbText(); if (t) copyText(t, '反馈已复制，发给 Amani 即可'); });
-  onEl('fbExport', function () { var t = fbText(); if (t) downloadText('链上雷达-意见反馈-v3.52.md', t); });
+  onEl('fbExport', function () { var t = fbText(); if (t) downloadText('链上雷达-意见反馈-v3.53.md', t); });
   return m;
 }
 function perfSummaryText() {
@@ -7701,7 +7738,7 @@ function initComboFilter() {
    CHANGELOG 版本检测，提示并打开下载页。安卓/Windows 都需用户点一下
    安装确认（系统不允许静默覆盖），其余全自动：检查、比对、选包、下载。
    稍后=本次关横幅下次再提醒；跳过此版=不再提醒这一版。 */
-var APP_VERSION = '3.52';
+var APP_VERSION = '3.53';
 var UPDATE_REPO = 'jjjj2023/chain-radar';
 function cmpVersion(a, b) {
   var pa = String(a || '').replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });

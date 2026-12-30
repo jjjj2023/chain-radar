@@ -216,8 +216,16 @@
     /* 原有证据 */
     if (trend != null) add('趋势证据', trend >= 0 ? 'long' : 'short', Math.min(24, Math.abs(trend) * 0.24), '趋势分' + Math.round(trend));
     if (smart != null) add('聪明钱', smart >= 0 ? 'long' : 'short', Math.min(14, Math.abs(smart) * 0.14), '聪明钱分' + Math.round(smart));
-    if (oi != null && Math.abs(oi) > 3) add('OI变化', oi > 0 ? (trend >= 0 ? 'long' : 'short') : 'flat',
-      Math.min(8, Math.abs(oi) * 0.5), 'OI ' + oi.toFixed(1) + '%');
+    /* v3.53 OI 方向依赖趋势：trendScore 缺失时不给方向分（旧版 null>=0 恒真
+     * 误给做多）；OI 大跌是 flat 中性项，展示分 0，不带 +5 误导。 */
+    if (oi != null && Math.abs(oi) > 3) {
+      if (oi > 0 && trend != null) add('OI变化', trend >= 0 ? 'long' : 'short',
+        Math.min(8, Math.abs(oi) * 0.5), 'OI ' + oi.toFixed(1) + '%');
+      else if (oi > 0) parts.push({ name: 'OI变化', dir: 'flat', pts: 0,
+        note: 'OI ' + oi.toFixed(1) + '%（趋势分缺失，不判方向）' });
+      else parts.push({ name: 'OI变化', dir: 'flat', pts: 0,
+        note: 'OI ' + oi.toFixed(1) + '%（大跌去杠杆，中性不给方向分）' });
+    }
     var dir = longPts === shortPts ? '弃权' : longPts > shortPts ? '做多' : '做空';
     var win = Math.max(longPts, shortPts), lose = Math.min(longPts, shortPts);
     var score = Math.round(Math.max(0, Math.min(100, 30 + win - lose * 0.8)));

@@ -100,10 +100,10 @@ ok('清空日志整删含分片，其余不动', () => {
   assert.strictEqual(G.logStats(st).count, 0);
 });
 
-ok('分片写读透明重组 + 去重压缩 + 索引清单', () => {
+ok('分片写读透明重组 + 紧凑不去重(v3.53) + 索引清单', () => {
   const st = fakeStorage(0);
   const rows = Array.from({ length: 4000 }, (_, i) => ({ i, msg: 'y'.repeat(120) }));
-  rows.push(rows[0]); rows.push(rows[0]); /* 重复条目应被压缩去重 */
+  rows.push(rows[0]); rows.push(rows[0]); /* v3.53 重复条目保留，不静默删日志 */
   const value = JSON.stringify(rows);
   assert.ok(value.length > 262144);
   const sharded = G.writeValue(st, 'chainradar.copytrade.log.v2', value);
@@ -111,7 +111,7 @@ ok('分片写读透明重组 + 去重压缩 + 索引清单', () => {
   const manifest = JSON.parse(st.getItem('chainradar.copytrade.log.v2'));
   assert.ok(manifest.__crShards >= 2 && manifest.len > 0);
   const back = JSON.parse(G.readValue(st, 'chainradar.copytrade.log.v2'));
-  assert.strictEqual(back.length, 4000);
+  assert.strictEqual(back.length, 4002);
   assert.strictEqual(back[3999].i, 3999);
   /* 小值不分片 */
   G.writeValue(st, 'chainradar.copytrade.log.v2', '[]');

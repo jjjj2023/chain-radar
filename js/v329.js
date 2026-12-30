@@ -13,7 +13,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '3.52';
+  var VERSION = '3.53';
   var REPORT_THRESHOLD = 80;
   var EXCLUDED = {
     BTC: 1, ETH: 1, SOL: 1,
@@ -716,6 +716,9 @@
       verifyLedger: function () { return ledger.verify(); },
       isHalted: function () { return halted; },
       serialize: function () {
+        /* v3.53 账本轮转上限：超1500条检查点轮转留最近1000条（保哈希链），
+         * 与今日决策账本同口径，防 ledgerJson 无限膨胀撑爆存储。 */
+        try { if (ledger.length && ledger.length() > 1500 && ledger.rotate) ledger.rotate(1000); } catch (e) {}
         return { ledgerJson: ledger.toJSON(), positions: positions, pending: pending,
           closed: closed, signals: signals, equityCurve: equityCurve,
           halted: halted, haltReason: haltReason };
