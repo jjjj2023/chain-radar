@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.53';
+  var VERSION = '3.54';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 120; /* v3.51 */          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
