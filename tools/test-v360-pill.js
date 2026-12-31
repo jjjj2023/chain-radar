@@ -1,0 +1,10 @@
+const fs=require('fs');const app=fs.readFileSync(__dirname+'/../js/app.js','utf8');const ws=fs.readFileSync(__dirname+'/../js/ws.js','utf8');
+let n=0;const ok=(c,m)=>{if(!c){console.error('FAIL',m);process.exit(1)}n++;console.log('ok',m)};
+ok(!/lastMsgAgeMs\|\|0/.test(app),'不再拿lastMsgAgeMs冒充延迟');
+ok(/_lat <= 10000/.test(app),'延迟封顶10秒');
+ok(/实时推送降级·行情正常/.test(app),'降级人话');
+ok(/秒后重试/.test(app)&&/nextRetryInMs/.test(app),'下次重试倒计时');
+ok(/ms > 10000\) return/.test(ws),'ws异常延迟不计入');
+ok(/nextRetryAt/.test(ws),'ws下次重试时刻');
+ok(/APP_VERSION = '3.60'/.test(app),'版本号3.60');
+console.log(n+' passed');

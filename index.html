@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
-<title>链上雷达 ChainRadar v3.54 · 机构级交易终端</title>
+<title>链上雷达 ChainRadar v3.60 · 机构级交易终端</title>
 <script>try{var _u=JSON.parse(localStorage.getItem('chainradar.ui.v2')||'{}');document.documentElement.dataset.theme=(_u.settings&&_u.settings.theme)||'dark';document.documentElement.dataset.density=(_u.settings&&_u.settings.density)||'compact';}catch(e){document.documentElement.dataset.theme='dark';}</script>
 <style>/* v3.51 关键样式兜底：主样式表万一加载失败也不出现巨大白按钮崩坏界面 */
 html,body{margin:0;background:#07090e;color:#e9eef7;font-family:-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
@@ -60,7 +60,7 @@ button,input,select,textarea{font:inherit}
   <header id="topbar">
     <div class="brand">
       <svg class="ic brand-ic"><use href="#i-radar"/></svg>
-      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.54</span></strong><span>ChainRadar · 机构终端</span></div>
+      <div class="brand-tx"><strong>链上雷达 <span class="ver-badge">v3.60</span></strong><span>ChainRadar · 机构终端</span></div>
     </div>
 
     <nav class="view-tabs" id="viewTabs" aria-label="主视图">
@@ -137,13 +137,6 @@ button,input,select,textarea{font:inherit}
         <label class="cf-watch"><input id="cfWatch" type="checkbox">仅自选</label>
         <button class="btn sm" id="cfClear" title="清除全部筛选条件">清除</button>
         <span class="muted small" id="comboCount"></span>
-      </div>
-      <div id="huntBoard" class="hunt-board" hidden>
-        <div class="hunt-head"><b>🎯 猎杀区榜</b><span class="muted small">全市场扫描·估算相对强度</span>
-        <select id="huntSort" title="排序"><option value="rank">强度×距离</option><option value="dist">距离最近</option><option value="risk">风险最高</option></select>
-        <button class="btn sm" id="huntRefresh">刷新</button><button class="btn sm ghost" id="huntClose">关闭</button></div>
-        <div class="hunt-note muted small">上方红带=空头猎杀区（空单止损/清算扎堆），下方绿带=多头猎杀区。摆动位+等高低+整数关口+杠杆分桶估算，非真实爆仓地图。点一行加入多图。</div>
-        <div id="huntRows" class="hunt-rows"><p class="muted small">点「刷新」扫描全市场…</p></div>
       </div>
       <div class="list-cols"><span>币种 / 24h量</span><span class="r">最新价</span><span class="r">24h%</span><button class="ai-hide" id="btnHideNeutral" title="隐藏中性币种，只看多空明确的">隐藏中性</button><span></span></div>
       <div class="scroll" id="symbolList"></div>
@@ -292,18 +285,18 @@ button,input,select,textarea{font:inherit}
         </div>
         <div class="chart-cell" id="chartCell2" hidden>
           <div class="chart-tag">
-            <input id="dualSymbol" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="1"><span class="cell-px num" id="cellPx2"></span><button class="cell-expand" data-expand="1" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="dualSymbolSel" aria-label="副图币种"></select>
+            <input id="dualSymbol" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="1"><span class="cell-px num" id="cellPx2"></span><button class="cell-expand" data-expand="1" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button>
             <select id="dualPeriod" aria-label="副图周期"></select>
           </div>
           <button class="cell-del" data-delcell="1" title="删除这个版块（可撤销）">× 删除</button><div class="chart-el" id="chartEl2"></div>
           <div class="chart-state" id="chartState2"></div>
         </div>
         <div class="chart-cell" id="chartCell3" hidden>
-          <div class="chart-tag"><input id="sym3" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="2"><span class="cell-px num" id="cellPx3"></span><button class="cell-expand" data-expand="2" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="sym3Sel" aria-label="三图币种"></select><select id="per3" aria-label="三图周期"></select></div>
+          <div class="chart-tag"><input id="sym3" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="2"><span class="cell-px num" id="cellPx3"></span><button class="cell-expand" data-expand="2" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select id="per3" aria-label="三图周期"></select></div>
           <button class="cell-del" data-delcell="2" title="删除这个版块（可撤销）">× 删除</button><div class="chart-el" id="chartEl3"></div><div class="chart-state" id="chartState3"></div>
         </div>
         <div class="chart-cell" id="chartCell4" hidden>
-          <div class="chart-tag"><input id="sym4" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="3"><span class="cell-px num" id="cellPx4"></span><button class="cell-expand" data-expand="3" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select hidden id="sym4Sel" aria-label="四图币种"></select><select id="per4" aria-label="四图周期"></select></div>
+          <div class="chart-tag"><input id="sym4" list="symDatalist" size="7" placeholder="输字母搜币" aria-label="版块币种" data-syminput="3"><span class="cell-px num" id="cellPx4"></span><button class="cell-expand" data-expand="3" title="放大成单图">⛶</button><button class="add-chart-btn sm" data-addchart="1" title="点+再添加一种币">＋</button><select id="per4" aria-label="四图周期"></select></div>
           <button class="cell-del" data-delcell="3" title="删除这个版块（可撤销）">× 删除</button><div class="chart-el" id="chartEl4"></div><div class="chart-state" id="chartState4"></div>
         </div>
         <div class="chart-cell" id="chartCell5" hidden>
@@ -370,9 +363,21 @@ button,input,select,textarea{font:inherit}
     <section id="homeView" class="panel" aria-label="首页">
       <div id="homeBody"></div>
     </section>
-    <!-- 🚀启动雷达独立版块 v3.54：独立页面，结论卡/阶段筛选/提醒设置/模拟账本同页 -->
+    <!-- 🚀启动雷达独立版块 v3.60：独立页面，结论卡/阶段筛选/提醒设置/模拟账本同页 -->
     <section id="launchView" class="panel" hidden aria-label="启动雷达版块">
       <div id="launchBody"></div>
+    </section>
+    <!-- 🎯猎杀区榜独立版块 v3.60：独立页面，容器内滚动，行卡片化 -->
+    <section id="huntView" class="panel" hidden aria-label="猎杀区榜版块">
+      <div id="huntBoard" class="hunt-board">
+        <div class="hunt-head"><b>🎯 猎杀区榜</b><span class="ver-badge">v3.60</span>
+        <select id="huntSort" title="排序" aria-label="猎杀区榜排序"><option value="rank">强度×距离</option><option value="dist">距离最近</option><option value="risk">风险最高</option><option value="confirm">只看已确认</option></select>
+        <button class="btn sm" id="huntRefresh">刷新</button><button class="btn sm ghost" id="huntClose">返回</button></div>
+        <div class="hunt-summary muted small" id="huntSummary">成交额前60 · 1h · 估算口径（非真实爆仓）· 点一行加入多图</div>
+        <details class="hunt-note-fold"><summary>口径说明（点开）</summary>
+        <div class="hunt-note muted small" id="huntNoteBody">上方红带=空头猎杀区，下方绿带=多头猎杀区，距离为带边/中心。综合强度=证据分（非胜率），单族不判方向。摆动位+等高低+整数关口+杠杆分桶估算，非真实爆仓地图。</div></details>
+        <div id="huntRows" class="hunt-rows"><p class="muted small">点「刷新」扫描全市场…</p></div>
+      </div>
     </section>
     <!-- 聪明钱全屏视图 -->
     <section id="smartView" class="panel" hidden>
@@ -385,7 +390,7 @@ button,input,select,textarea{font:inherit}
       <div class="smart-grid">
         <div class="smart-main" data-subpane="board">
           <div class="panel-head wrap">
-            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.54</span></h2>
+            <h2 class="view-title"><svg class="ic"><use href="#i-whale"/></svg>聪明钱排行榜 <span class="ver-badge">v3.60</span></h2>
             <div class="addr-search">
               <svg class="ic"><use href="#i-search"/></svg>
               <input id="addrInput" type="search" enterkeyhint="search" autocorrect="off" autocapitalize="off" placeholder="粘贴任意 0x 地址查看画像" autocomplete="off" spellcheck="false">
@@ -435,10 +440,10 @@ button,input,select,textarea{font:inherit}
       </div>
     </section>
 
-    <!-- 🔔消息独立版块 v3.54：提醒/异动/快讯子页签 -->
+    <!-- 🔔消息独立版块 v3.60：提醒/异动/快讯子页签 -->
     <section id="newsView" class="panel" hidden aria-label="消息版块">
       <div class="panel-head wrap">
-        <h2 class="view-title">🔔消息 <span class="ver-badge">v3.54</span></h2>
+        <h2 class="view-title">🔔消息 <span class="ver-badge">v3.60</span></h2>
         <span class="muted small">提醒 / 异动 / 快讯一个家；点任意一条跳转对应币种 K 线</span>
         <div class="spacer"></div>
         <button class="btn ghost sm" id="btnNewsRefresh">刷新快讯</button>
@@ -454,7 +459,7 @@ button,input,select,textarea{font:inherit}
     <section id="amaniView" class="panel" hidden aria-label="Amani 版块"><div id="agentDrawer" class="amani-panel">
       <div class="drawer-head">
         <svg class="ic" style="color:var(--accent);width:20px;height:20px"><use href="#i-radar"/></svg>
-        <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.54</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
+        <div style="flex:1"><h2>Amani 智能体 <span class="ver-badge">v3.60</span></h2><div class="muted small" id="agentMode">内置规则智能引擎</div></div>
         <button class="icon-btn" id="btnAgentClose" title="返回K线"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
       <div class="agent-status num">
@@ -467,7 +472,7 @@ button,input,select,textarea{font:inherit}
       </div>
       <section id="aiAnswerBoard" class="ai-answer-board" aria-label="AI回答板块">
         <div class="aab-head">
-          <div><h3>AI回答 <span class="ver-badge">v3.54</span></h3>
+          <div><h3>AI回答 <span class="ver-badge">v3.60</span></h3>
           <p>输入后最新回答固定显示在这里，不用翻聊天记录。</p></div>
           <button class="btn sm" id="btnLatestAnswer" type="button">看最新回答</button>
         </div>
@@ -526,20 +531,20 @@ button,input,select,textarea{font:inherit}
         <p class="muted small" style="margin-top:8px">未配置时使用内置规则智能引擎（基于公开数据的规则/统计，不冒充云端大模型）；配置后提问会发往你填写的地址，密钥只存本机 localStorage、绝不上传到我们的服务器。</p>
       </details>
 
-      <p class="agent-foot">v3.54 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
+      <p class="agent-foot">v3.60 · 自动带入当前币种/K线/指标/聪明钱上下文 · 追问可指代「这个币/刚才的标注」</p>
     </div></section>
     
 
-    <!-- 🎯今日决策独立版块 v3.54 -->
+    <!-- 🎯今日决策独立版块 v3.60 -->
     <section id="decisionView" class="panel" hidden aria-label="今日决策版块">
-      <div class="view-head"><h2>🎯今日决策 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>🎯今日决策 <span class="ver-badge">v3.60</span></h2>
       <span class="muted small">决策三屏 + 山寨80分 + 成绩单 + 复盘 + 回放，输入输出同页；默认模拟、真实默认关，门槛不过就弃权。</span></div>
       <div id="decisionBody"></div>
       <div class="b-pane" id="bp-review"></div>
     </section>
-    <!-- 👥跟单中心独立版块 v3.54 -->
+    <!-- 👥跟单中心独立版块 v3.60 -->
     <section id="copyView" class="panel" hidden aria-label="跟单中心版块">
-      <div class="view-head"><h2>👥跟单中心 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>👥跟单中心 <span class="ver-badge">v3.60</span></h2>
       <span class="copy-status num" id="copyStatus">跟单：未启动</span>
       <button class="kill-btn sm" id="btnKillBottom"><svg class="ic"><use href="#i-stop"/></svg><span>一键全停</span></button>
       <span class="muted small">选人→模拟→自动→持仓风险一条线；真实跟单默认关。</span></div>
@@ -551,19 +556,19 @@ button,input,select,textarea{font:inherit}
       <div class="b-pane" id="bp-auto" data-subpane="auto"></div>
       <div data-subpane="positions"><div class="b-pane" id="bp-positions"></div><div class="b-pane" id="bp-risk"></div></div>
     </section>
-    <!-- 💹交易独立版块 v3.54 -->
+    <!-- 💹交易独立版块 v3.60 -->
     <section id="tradeView" class="panel" hidden aria-label="交易版块">
-      <div class="view-head"><h2>💹交易 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>💹交易 <span class="ver-badge">v3.60</span></h2>
       <span class="num" id="tradeMini">--</span>
       <button class="btn ghost sm" id="tradeBackChart">返回K线</button>
       <button class="btn ghost sm" data-goto="copy" data-gotosub="positions">持仓与风险</button>
       <button class="btn ghost sm" data-goto="copy" data-gotosub="auto">交易所连接</button>
       <span class="muted small">默认模拟，真实下单需手动开启并二次确认。</span></div>
-      <div class="b-pane" id="bp-order"></div>
+      <div class="trade-intro"><b>这里是交易工具：</b>模拟下单、持仓与执行日志都在下方。默认模拟（假钱记账），真实下单默认关、需手动开启并二次确认；不确定就先只看模拟。</div><div class="b-pane" id="bp-order"><div class="trade-intro">交易工具加载中…默认模拟，真实下单关闭。</div></div>
     </section>
-    <!-- 🤖AI分析独立版块 v3.54 -->
+    <!-- 🤖AI分析独立版块 v3.60 -->
     <section id="analysisView" class="panel" hidden aria-label="AI分析版块">
-      <div class="view-head"><h2>🤖AI分析 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>🤖AI分析 <span class="ver-badge">v3.60</span></h2>
       <span class="muted small">报告页：当前图解读 / Bug与优化总结 / 警报与回测。对话问答去 Amani 版块。</span>
       <button class="btn ghost sm" data-goto="amani">去 Amani 提问</button></div>
       <div class="subtabs" data-subtabs="analysis">
@@ -573,15 +578,15 @@ button,input,select,textarea{font:inherit}
       <div class="b-pane" id="bp-analysis" data-subpane="analysis"></div>
       <div class="b-pane" id="bp-pro" data-subpane="pro"></div>
     </section>
-    <!-- K线优化整页子视图 v3.54 -->
+    <!-- K线优化整页子视图 v3.60 -->
     <section id="klineoptView" class="panel" hidden aria-label="K线优化">
-      <div class="view-head"><h2>K线优化 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>K线优化 <span class="ver-badge">v3.60</span></h2>
       <button class="btn ghost sm" id="koptBackChart">返回K线</button></div>
       <div class="b-pane" id="bp-klineopt"></div>
     </section>
-    <!-- 🧠模型中心独立版块 v3.54 -->
+    <!-- 🧠模型中心独立版块 v3.60 -->
     <section id="modelsView" class="panel" hidden aria-label="模型中心版块">
-      <div class="view-head"><h2>🧠模型中心 <span class="ver-badge">v3.54</span></h2>
+      <div class="view-head"><h2>🧠模型中心 <span class="ver-badge">v3.60</span></h2>
       <span class="muted small">配置检测 · 自选下载 · 一键启用 · 自动加载；影子证据，不冒充推理。</span></div>
       <div id="modelsBody"></div>
     </section>
@@ -611,7 +616,7 @@ button,input,select,textarea{font:inherit}
 
   <!-- 移动端「我的」页 -->
   <section id="mineView" class="panel" hidden>
-    <h2 class="view-title">👤我的 <span class="ver-badge">v3.54</span></h2>
+    <h2 class="view-title">👤我的 <span class="ver-badge">v3.60</span></h2>
     <div id="mineBody"></div>
   </section>
 </div>
@@ -646,7 +651,7 @@ button,input,select,textarea{font:inherit}
     <label class="set-row"><span>行情刷新间隔（秒）</span><input id="setRefresh" type="number" min="3" max="120" step="1"></label>
     <label class="set-row"><span>大额成交默认门槛（USD）</span><input id="setLarge" type="number" min="0" step="1000"></label>
     <label class="set-row"><span>保持常亮 / 前台运行（常驻分析）</span><input type="checkbox" id="setWake"></label>
-    <label class="set-row"><span>Amani 独立版块（底部/顶部页签进入）</span>
+    <label class="set-row"><span>Amani 独立版块（顶部版块入口进入）</span>
       <span class="seg" id="fabSeg"><button data-fab="show">显示</button><button data-fab="mini">小圆点</button><button data-fab="hide">隐藏</button></span></label>
     <label class="set-row"><span>Amani 浮标位置</span><button class="btn ghost sm" id="btnFabReset">恢复默认位置</button></label>
     <label class="set-row"><span>Amani 常驻分析间隔（秒）</span><input id="setAgentInterval" type="number" min="10" max="300" step="5"></label>
@@ -664,7 +669,7 @@ button,input,select,textarea{font:inherit}
       <svg class="ic"><use href="#i-shield"/></svg>
       <p>全部功能免费开放，无数量限制。关注与自选保存在本机浏览器；自动跟单默认关闭，风控参数在「自动跟单」页签调整，一键全停随时可用。</p>
     </div>
-    <p class="muted small">链上雷达 ChainRadar v3.54 · 数据来自公开接口，延迟与误差以交易所为准。</p>
+    <p class="muted small">链上雷达 ChainRadar v3.60 · 数据来自公开接口，延迟与误差以交易所为准。</p>
   </div>
 </aside>
 
@@ -681,7 +686,7 @@ button,input,select,textarea{font:inherit}
     <span><kbd>?</kbd></span><span>本帮助</span>
     <span><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd></span><span>三键下单：开多 / 开空 / 一键全平（可在下单工具页改键）</span>
     <span><kbd>D</kbd></span><span>深色 / 浅色主题</span>
-    <span><kbd>B</kbd></span><span>收起 / 展开底部面板</span>
+    <span><kbd>B</kbd></span><span>回到首页版块</span>
     <span><kbd>[</kbd> <kbd>]</kbd></span><span>收窄 / 放宽右侧栏</span>
     <span><kbd>Esc</kbd></span><span>关闭抽屉 / 弹窗</span>
   </div>

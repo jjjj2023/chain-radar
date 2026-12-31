@@ -498,7 +498,7 @@
       src.reconnects++;
       clearTimer(src, 'reconnect');
       src.timers.reconnect = setTimeout(function () { src.timers.reconnect = null; connect(src); }, delay);
-      src.nextRetryInMs = delay;
+      src.nextRetryInMs = delay; src.nextRetryAt = Date.now() + delay; /* v3.60 下次重试时刻，胶囊倒计时用 */
     }
 
     /* 当前订阅是否全是稀疏流：Binance 只有 !forceOrder@arr 强平流，
@@ -565,7 +565,7 @@
         clearTimer(src, 'connect');
         src.everOpened = true;
         src.connectedAt = Date.now();
-        src.degraded = false;
+        src.degraded = false; src.nextRetryAt = null; src.nextRetryInMs = null;
         setState(src, 'open', null);
         // 恢复全部订阅（引用计数 > 0 的）
         Object.keys(src.subs).forEach(function (k) {
@@ -617,7 +617,8 @@
     }
 
     function recordLatency(src, ms) {
-      if (ms === null || ms === undefined) return;
+      /* v3.60 延迟封顶：负数/超10秒多为时钟偏差或旧帧，不计入，防胶囊出现135154ms */
+      if (ms === null || ms === undefined || !isFinite(ms) || ms < 0 || ms > 10000) return;
       src.lastLatencyMs = ms;
       src.latencySamples++;
       src.avgLatencyMs = src.avgLatencyMs === null ? ms : src.avgLatencyMs * 0.9 + ms * 0.1;
@@ -831,7 +832,8 @@
           other: src.failCounts.other },
         consecutiveFails: src.consecutiveFails, lastFailKind: src.lastFailKind,
         demoted: src.degraded || src.consecutiveFails >= 3,
-        nextRetryInMs: src.state === 'open' ? null : (src.nextRetryInMs || null),
+        nextRetryInMs: src.state === 'open' ? null : (src.nextRetryAt ? Math.max(0, src.nextRetryAt - Date.now()) : (src.nextRetryInMs || null)),
+        nextRetryAt: src.state === 'open' ? null : (src.nextRetryAt || null),
         lastLatencyMs: src.lastLatencyMs,
         avgLatencyMs: src.avgLatencyMs !== null ? Math.round(src.avgLatencyMs * 10) / 10 : null,
         latencySamples: src.latencySamples,
