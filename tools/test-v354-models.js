@@ -101,7 +101,7 @@ ok('五档标签+手机分档+跑不了差多少', () => {
   assert.strictEqual(M.speedTier(byId('qwen4-iq3xxs-low'), ph8).tier, '⛔跑不了');
   assert.strictEqual(M.runsOn(byId('kronos-small')), '两端可跑');
   assert.strictEqual(M.runsOn(byId('qwen4-iq3xxs-low')), '电脑可跑');
-  assert.ok(M.recommendCombo(ph8, true).picks.includes('qwen35-4b-low'));
+  assert.ok(M.recommendCombo(ph8, true).picks.includes('qwen3-4b')); /* v3.59 手机推荐改能直接下的官方版 */
   assert.ok(!M.recommendCombo(ph4, true).picks.includes('qwen35-4b-low'));
 });
 ok('实测降档', () => {

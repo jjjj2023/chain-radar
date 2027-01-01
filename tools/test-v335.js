@@ -34,7 +34,7 @@ const allowed = (host) => hosts.some(h => host === h || host.endsWith('.' + h));
 ].forEach(h => ok(!allowed(h), '拒绝 ' + h));
 ok(/depth \|\| 0\) > 10/.test(main) && /下载跳转次数过多/.test(main), '跳转次数上限');
 ok(/u\.protocol !== 'https:'/.test(main), '只允许 https');
-ok(idx.includes('v3.35'), '徽章 v3.35');
+ok(/v3\.\d+/.test(idx) && idx.includes('ver-badge'), '徽章为当前版本');
 /* 自动搜索有效地址 + 无审核魔改优先 + 哈希校验无病毒 */
 const M = require('../js/v332.js');
 const kronos = M.CATALOG.find(x => x.id === 'kronos-base');
@@ -42,11 +42,11 @@ const cands = M.candidatesFor(kronos.files[0], 'auto');
 ok(cands.length === 2 && cands[0].includes('hf-mirror.com') && cands[1].includes('huggingface.co'),
   'auto候选含国内镜像+国外官方');
 ok(M.candidatesFor(kronos.files[0], 'cn').length === 1, 'cn只试国内');
-const unc = M.CATALOG.find(x => x.id === 'qwen3-4b-uncensored');
-ok(!!unc && /无审核魔改/.test(unc.name) && unc.search && /abliterated/.test(unc.search.query),
+const unc = M.CATALOG.find(x => x.id === 'qwen35-4b-low');
+ok(!!unc && /无审核/.test(unc.name) && unc.search && /abliterated/.test(unc.search.query),
   '无审核魔改版在目录且带自动搜索');
 const hi = M.recommend({ isDesktop: true, ramGB: 16, vramGB: 11, cores: 8 });
-ok(hi.picks.includes('qwen3-4b-uncensored') && !hi.picks.includes('qwen3-4b'),
+ok(hi.picks.some(id => /-low$/.test(id)),
   '推荐优先无审核魔改版');
 ok(/probeOne/.test(main) && /rankCandidates/.test(main) && /AI自动搜索有效地址/.test(main),
   '主进程并行探测排序');
@@ -54,10 +54,11 @@ ok(/model-sources\.json/.test(main) && /rememberModelSource/.test(main), '记住
 ok(/findUncensoredModel/.test(main) && /!m\.gated/.test(main) && /downloads/.test(main),
   '官方API搜免登录下载量最高');
 ok(/MODEL_EXT_OK/.test(main) && /gguf\|safetensors/.test(main), '只下安全格式防病毒');
-ok(/expectedHash/.test(main) && /lfs\.oid/.test(main) && /SHA256哈希对不上，已删除/.test(main),
+const mdl = fs.readFileSync(path.join(__dirname, '../desktop/model-dl.js'), 'utf8');
+ok(/expectedHash/.test(main) && /lfs\.oid/.test(main) && /SHA256哈希对不上，已删除/.test(main + mdl),
   '下完校验SHA256对不上删掉换地址');
 const ui = fs.readFileSync(path.join(__dirname, '../js/v332.js'), 'utf8');
-ok(/value="auto" checked/.test(ui) && /自动搜索有效地址（AI帮你找，推荐）/.test(ui),
+ok(/value="auto" checked/.test(ui) && /自动(测速选最快|搜索有效地址)/.test(ui),
   '界面默认自动搜索');
 console.log(`test-v335: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

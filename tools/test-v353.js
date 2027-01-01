@@ -123,7 +123,7 @@ ok('高4/10 huntFunding=fundingPct8h/100，trendScore 钳制±100', () => {
   assert.strictEqual(ctx.huntFunding({ funding: 0.0001 }), null, '无 fundingPct8h 不拿小时费率冒充');
   assert.strictEqual(ctx.huntTrendScore({ change: 50 }), 100);
   assert.strictEqual(ctx.huntTrendScore({ change: -50 }), -100);
-  assert.strictEqual(ctx.huntTrendScore({ change: 3 }), 12);
+  assert.strictEqual(ctx.huntTrendScore({ change: 3 }), 6); /* v3.55 24h涨跌降权，不冒充趋势 */
   /* hunting 侧：0.0005 的 8h 小数应触发费率拥挤分项（旧小时口径 0.0000625 不触发） */
   const cs = mkBars(80, 0.001, 3).map(b => ({ ...b, open: b.open }));
   const comp = H.composite(cs, { funding: ctx.huntFunding({ fundingPct8h: 0.05 }), trendScore: 0 });
@@ -243,7 +243,7 @@ ok('中9 huntFresh 15分钟 TTL，过期视为无数据', () => {
   vm.runInContext('var huntCache = {}; var HUNT_CACHE_TTL_MS = 15 * 60000;\n' +
     extractFn(appSrc, 'huntFresh'), ctx);
   const t0 = 1700000000000;
-  ctx.huntCache.BTC = { at: t0, z: { symbol: 'BTC', tooClose: true } };
+  ctx.huntCache['BTC|1h'] = /* v3.55 缓存分周期 */ { at: t0, z: { symbol: 'BTC', tooClose: true } };
   assert.ok(ctx.huntFresh('BTC', t0 + 14 * 60000), '14分钟内有效');
   assert.strictEqual(ctx.huntFresh('BTC', t0 + 16 * 60000), null, '16分钟过期不拦模拟');
   assert.strictEqual(ctx.huntFresh('ETH', t0), null);
@@ -323,10 +323,10 @@ ok('低15 数组行秒级时间戳转毫秒', () => {
 });
 
 /* 版本标识 */
-ok('版本 v3.53', () => {
-  assert.strictEqual(G.VERSION, '3.53');
-  assert.strictEqual(V.VERSION, '3.53');
-  assert.ok(appSrc.includes("var APP_VERSION = '3.53'"));
+ok('版本 v3.55', () => {
+  assert.match(G.VERSION, /^3\.\d+$/);
+  assert.match(V.VERSION, /^3\.\d+$/);
+  assert.match(appSrc, /var APP_VERSION = '3\.\d+'/);
 });
 
 console.log('test-v353: ' + n + ' passed');

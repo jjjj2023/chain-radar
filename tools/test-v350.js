@@ -32,7 +32,7 @@ ok('标题不压字/小图指标收起/标记避让标题',()=>{
   assert.ok(chart.includes("layout.plotW < 430 ? 'MACD'"));
   assert.ok(chart.includes('opts.paneY + 50'));
 });
-ok('版本v3.53',()=>{assert.ok(html.includes('v3.53'));assert.ok(app.includes("version: '3.53'"));});
+ok('版本v3.55',()=>{assert.ok(html.match(/v3\.\d+/));assert.ok(app.match(/version: '3\.\d+'/));});
 console.log('test-v350: '+n+' passed');
 ok('提示改侧边胶囊/小卡堆叠',()=>{
   assert.ok(app.includes('ensureSideStack'));

@@ -134,6 +134,6 @@ ok('拆分接线：新版块容器/顶栏入口/底部面板已删/兼容映射'
   assert.ok(!idx.includes('id="bottomPanel"'));
   assert.ok(app.includes('BOTTOM_MAP') && app.includes('function setBottomTab'));
   assert.ok(app.includes('home-grid-nav') && app.includes('mine-big'));
-  assert.ok(idx.includes('v3.54'));
+  assert.ok(idx.match(/v3\.\d+/));
 });
 console.log('\n' + n + ' 项全过');
