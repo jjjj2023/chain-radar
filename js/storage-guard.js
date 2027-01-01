@@ -9,7 +9,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
 
   /* 永不自动清理：设置/自选/多图布局/密钥配置/解锁/关注/提醒配置/画线/模型状态 */
   var PROTECTED = [
@@ -22,7 +22,7 @@
     'chainradar.acMode.v1', 'chainradar.autoSim.manualOff',
     'cr314-workspace', 'cr314-density', 'cr314-vibrate',
     'chainradar.update.skip', 'chainradar.update.lastCheck', 'chainradar.deeplink',
-    'chainradar.logRetention.v1', 'chainradar.signalAlert.v1', 'chainradar.launch.v1' /* v3.54 启动雷达提醒配置 */ /* v3.53 监控配置非日志，清空日志不删 */
+    'chainradar.logRetention.v1', 'chainradar.signalAlert.v1', 'chainradar.launch.v1' /* v3.56 启动雷达提醒配置 */ /* v3.53 监控配置非日志，清空日志不删 */
   ];
   function isProtected(key) {
     if (PROTECTED.indexOf(key) >= 0) return true;
@@ -31,7 +31,7 @@
     return false;
   }
   /* 账本类：只做检查点轮转（保哈希链），配额清理时最后才动且不整删 */
-  var LEDGER_KEYS = ['chainradar.smartAnnotLog.v328', 'chainradar.decision.ledger.v1', 'chainradar.launchLedger.v1' /* v3.54 启动雷达账本 */];
+  var LEDGER_KEYS = ['chainradar.smartAnnotLog.v328', 'chainradar.decision.ledger.v1', 'chainradar.launchLedger.v1' /* v3.56 启动雷达账本 */];
   function isLedger(key) { return LEDGER_KEYS.indexOf(key) >= 0; }
 
   /* v3.51 日志保留档位：Chen 要求默认无限制、太多自己删。

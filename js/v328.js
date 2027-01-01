@@ -5,7 +5,7 @@
  *   dir('Open Long'…), dirZh(开多…), actionZh(开仓/加仓…), sizeUsd/usd, address, coin, sz */
 (function (root) {
   'use strict';
-  var VERSION = '3.28';
+  var VERSION = '3.63';
   var FRESH_MS = 30 * 60 * 1000; /* 新开仓提醒新鲜窗：超过不提醒（防历史回放刷屏） */
 
   function num(x) {

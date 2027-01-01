@@ -21,7 +21,7 @@
 (function (global) {
 'use strict';
 
-var VERSION = '3.14';
+var VERSION = '3.63';
 var DISCLAIMER = '规则/统计模型基于公开数据计算，仅供参考，非投资建议，不保证预测准确。';
 var FUNDING_BASELINE_ANNUAL_PCT = 11; /* 与 smart.js/analysis.js 统一：年化约 11% 为中性中心 */
 
@@ -1389,6 +1389,64 @@ function interpretFunds(input) {
   };
 }
 
+/* ---------------- 阶段1 聪明钱池报表视图 ----------------
+ * 分级/扩池机制在 data-truth.js（S/A/B/C、目标300+、活跃过滤）；
+ * 本层只做报表呈现：有效数/7天活跃/共识触发/覆盖率/数据年龄。
+ * 无报表数据时标未知，不编造地址与盈亏。 */
+function dataTruthRef() {
+  if (global.CRDataTruth) return global.CRDataTruth;
+  if (typeof require === 'function') {
+    try { return require('./data-truth.js'); } catch (e) { return null; }
+  }
+  return null;
+}
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function buildPoolReportView(report) {
+  if (!report || report.error || num(report.effective) === null) {
+    var msg = (report && report.message) || '池报表数据未就绪';
+    return { unknown: true, headline: '聪明钱池：未知（' + msg + '）',
+      lines: ['无真实排行榜源时不编造种子地址盈亏，稍后自动重试'],
+      html: '<div class="pool-report"><b>聪明钱池：未知</b>' +
+        '<p class="muted small">' + escHtml(msg) +
+        '。无真实源时不编造地址与盈亏。</p></div>' };
+  }
+  var DT = dataTruthRef();
+  var triggers = Array.isArray(report.triggers) ? report.triggers : [];
+  var trigText = triggers.length
+    ? triggers.slice(0, 5).map(function (t) {
+        return t.coin + (t.side === 'long' ? '多' : '空') + ' ' + t.holders +
+          '户/' + fmtUsd(t.notionalUsd);
+      }).join('；')
+    : '暂无（同币同向≥5户才触发）';
+  var badge = DT && report.meta ? DT.badgeHTML({
+    source: report.source, updatedAt: report.updatedAt,
+    ttlMs: 30 * 60000, coveragePct: report.poolCoveragePct }) : '';
+  var lines = [
+    '有效地址 ' + report.effective + ' 个（目标 ' + report.target +
+      '，覆盖 ' + Math.round(num0(report.poolCoveragePct) * 100) + '%' +
+      (report.shortfall ? '，差 ' + report.shortfall + ' 个如实标' : '，已达标') + '）',
+    '分级 S/A/B/C = ' + report.grades.S + '/' + report.grades.A + '/' +
+      report.grades.B + '/' + report.grades.C + '（C级观察不计有效）',
+    '7天活跃 ' + report.active7d + ' 个（周成交量代理或成交记录，明示口径）',
+    '共识触发 ' + triggers.length + ' 个：' + trigText
+  ];
+  if (report.scan) lines.push('真实(HL)扫描：样本 ' + report.scan.scannedAddresses +
+    ' 地址，覆盖 ' + report.scan.coveredCoins + ' 个币' +
+    (report.scan.stale ? '（缓存已过期，刷新中）' : '') +
+    '；覆盖只HL一所样本');
+  var html = '<div class="pool-report"><div class="pool-report-head">' +
+    '<b>🧠 聪明钱池报表</b>' + badge + '</div>' +
+    lines.map(function (l) {
+      return '<p class="muted small">' + escHtml(l) + '</p>';
+    }).join('') + '</div>';
+  return { unknown: false, headline: report.headline || lines[0],
+    lines: lines, html: html, triggerCount: triggers.length };
+}
+
 /* ---------------- 导出 ---------------- */
 var api = {
   version: VERSION,
@@ -1410,6 +1468,16 @@ var api = {
   createAlertEngine: createAlertEngine,
   /* 5 资金解读 */
   interpretFunds: interpretFunds,
+  /* 6 阶段1 池报表 */
+  buildPoolReportView: buildPoolReportView,
+  gradePool: function (rows, opts) {
+    var DT = dataTruthRef();
+    return DT ? DT.gradePool(rows, opts) : null;
+  },
+  consensusTriggers: function (events, opts) {
+    var DT = dataTruthRef();
+    return DT ? DT.consensusTriggers(events, opts) : [];
+  },
   /* 工具 */
   fmtUsd: fmtUsd, fmtSignedUsd: fmtSignedUsd, fmtPrice: fmtPrice,
   shortAddress: shortAddress, DISCLAIMER: DISCLAIMER

@@ -3,7 +3,7 @@
  * 一键跟单默认模拟，真实默认关、手动开启需确认且带风控上限。 */
 (function (global) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
   var KEY = 'chainradar.copyTrader.v1';
   /* v3.51 日志保留档位上限：无限制=Infinity，大容量=×4，自动清理=原上限 */
   function logCap(base) {

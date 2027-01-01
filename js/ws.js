@@ -105,7 +105,7 @@
    * - abnormal（1006 异常断开）：标准退避；
    * - watchdog（无数据主动断开）：×1.25；normal（1000/1001）：标准退避；
    * - 连续失败 ≥3 次起额外升指数（降权该源），额外档位封顶 +4；
-   * 成功收到数据后 consecutiveFails/attempt 清零（见 handleRaw）。 */
+   * 连接稳定存活>=60秒后 consecutiveFails/attempt 才清零（v3.63，见 handleRaw/onclose）。 */
   function reconnectDelay(attempt, failKind, opts, rand) {
     opts = opts || {};
     var base = opts.baseMs || 5000;
@@ -115,6 +115,14 @@
     return backoffDelay(Math.max(0, attempt || 0) + extra,
       { baseMs: Math.round(base * mult), maxMs: opts.maxMs || 120000,
         jitterRatio: opts.jitterRatio }, rand);
+  }
+
+  /* v3.63 稳定存活判定（纯函数）：连接须存活 >=60 秒才算真恢复，
+   * attempt/consecutiveFails 只在稳定后清零；连上推几帧就断的抖动环
+   * 保留计数、退避逐档拉长，不再每 5 秒重连刷屏（Issue #1）。 */
+  var STABLE_MS = 60000;
+  function isStableConnection(connectedAt, now, stableMs) {
+    return !!connectedAt && (now || Date.now()) - connectedAt >= (stableMs || STABLE_MS);
   }
 
   /**
@@ -418,6 +426,7 @@
      * 看门狗单独放宽，避免误杀健康连接 */
     var sparseWatchdogMs = opts.sparseWatchdogMs || Math.max(watchdogMs * 10, 600000);
     var reconnectOpts = opts.reconnect || {};
+    var stableMs = reconnectOpts.stableMs || STABLE_MS; /* v3.63 稳定存活门槛，测试可压小 */
     var enabled = { 'hyperliquid': true, 'binance-futures': true };
     if (opts.sources) {
       enabled['hyperliquid'] = opts.sources.hyperliquid !== false;
@@ -447,7 +456,7 @@
         msgCount: 0, dataMsgCount: 0, eventCount: 0, bytesApprox: 0,
         reconnects: 0, lastLatencyMs: null, avgLatencyMs: null, latencySamples: 0,
         lastError: null, note: null, degraded: false,
-        /* v3.9 失败分类计数与连续失败降权（成功收到数据清零 consecutiveFails） */
+        /* v3.9 失败分类计数与连续失败降权（v3.63 稳定存活>=60秒才清零） */
         failCounts: { timeout: 0, abnormal: 0, watchdog: 0, normal: 0, other: 0 },
         consecutiveFails: 0, lastFailKind: null, pendingFailKind: null,
         subs: {},        // key -> {refcount, send:fn(ws), meta}
@@ -534,6 +543,7 @@
         return;
       }
       if (src.ws && (src.ws.readyState === 0 || src.ws.readyState === 1)) return;
+      src.connectedAt = null; /* v3.63 新连接重新计时，旧连接存活时长不得带入 */
       if (src.degraded && !src.everOpened) setState(src, 'degraded', src.note);
       else setState(src, 'connecting', src.attempt > 0 ? '重连中（第 ' + src.attempt + ' 次）' : null);
       var ws;
@@ -598,10 +608,16 @@
         var failKind = src.pendingFailKind ||
           (ev && ev.code === 1006 ? 'abnormal'
             : (ev && (ev.code === 1000 || ev.code === 1001) ? 'normal' : 'other'));
+        /* v3.63 存活 >=60 秒才算真恢复：清 attempt/consecutiveFails 后
+         * 本次断开记第 1 次；存活不足保留计数继续退避（抖动环逐档拉长）。 */
+        if (isStableConnection(src.connectedAt, Date.now(), stableMs)) {
+          src.attempt = 0; src.consecutiveFails = 0; src.lastFailKind = null;
+        }
+        src.connectedAt = null;
         recordFailure(src, failKind);
         if ((!src.everOpened && src.attempt >= 2) || src.consecutiveFails >= 4) {
           // 从未连上且多次失败：大概率地区限制（Binance）或网络不可达，标注降级、慢重试；
-          // 曾连上但连续失败≥4 同样降权慢重试（成功收到数据后恢复）
+          // 曾连上但连续失败≥4 同样降权慢重试（稳定存活>=60秒后恢复）
           src.degraded = true;
           setState(src, 'degraded', !src.everOpened
             ? (src.name === 'binance-futures'
@@ -642,9 +658,14 @@
         src.lastDataAt = recvAt;
         src.dataMsgCount++;
         src.gotMessage = true;
-        src.attempt = 0; // 收到真实数据才重置退避，pong 不算
-        src.consecutiveFails = 0; // v3.9 成功清连续失败降权（累计 failCounts 保留统计）
-        src.lastFailKind = null;
+        /* v3.63 收到数据不再立即清零：连接稳定存活 >=60 秒后才清
+         * attempt/consecutiveFails（pong 不算数据帧，仍不触发）；
+         * 短命连接推几帧就断时保留计数，退避继续逐档拉长。 */
+        if (isStableConnection(src.connectedAt, recvAt, stableMs)) {
+          src.attempt = 0;
+          src.consecutiveFails = 0; // 累计 failCounts 保留统计
+          src.lastFailKind = null;
+        }
         armWatchdog(src);
       }
       events.forEach(function (ev) { routeEvent(src, ev); });
@@ -942,6 +963,8 @@
   CRWS.parseBinanceMessage = parseBinanceMessage;
   CRWS.computeAggregate = computeAggregate;
   CRWS.backoffDelay = backoffDelay;
+  CRWS.isStableConnection = isStableConnection;
+  CRWS.STABLE_MS = STABLE_MS;
   CRWS.reconnectDelay = reconnectDelay;
   CRWS.binanceStreamSymbol = binanceStreamSymbol;
   CRWS.coinFromBinanceSymbol = coinFromBinanceSymbol;

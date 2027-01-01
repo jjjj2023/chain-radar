@@ -4,7 +4,7 @@
  * 模型只作影子证据：下载了不等于启用喊单，验证门不过不影响正式提醒。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
   var HF = 'https://huggingface.co/', MIRROR = 'https://hf-mirror.com/';
   function hfFiles(repo, names) {
     return names.map(function (n) {
@@ -13,12 +13,16 @@
         intl: HF + repo + '/resolve/main/' + n };
     });
   }
-  /* v3.54 全部模型目录：按用途分组；无审核/低限制优先（可关），
+  /* v3.56 全部模型目录：按用途分组；无审核/低限制优先（可关），
    * 只收白名单可信发布者免登录 GGUF/safetensors + SHA256 校验，
    * 不收不明魔改，不承诺无病毒，低限制版质量可能下降，官方备选一键切换。 */
   var TRUSTED = ['Qwen', 'unsloth', 'bartowski', 'ggml-org', 'huihui-ai', 'mradermacher',
     'NeoQuasar', 'amazon', 'ElKulako', 'microsoft', 'google'];
-  function ggufSearch(query, pattern) { return { query: query, filePattern: pattern || 'Q4_K_M' }; }
+  /* v3.62 official 明确标记：官方备选搜索不加 abliterated 过滤 */
+  function ggufSearch(query, pattern) {
+    return { query: query, filePattern: pattern || 'Q4_K_M',
+      official: !/abliterated|uncensored/i.test(query) };
+  }
   var CATALOG = [
     /* 主判 */
     { id: 'lightgbm', name: 'LightGBM 主判断（内置）', group: '主判', role: '做空概率/期望主评分，影子运行中',
@@ -194,13 +198,15 @@
     cfg = cfg || {};
     if (deviceKind(cfg) === 'phone') {
       var pram = cfg.ramGB || 0;
-      var ppicks = pram >= 8 ? ['lightgbm', 'kronos-small', 'chronos-bolt-small', 'cryptobert', 'qwen35-4b-low']
+      /* v3.62 手机下不了 search-only 无审核版（files空、需电脑版搜索），
+         推荐/默认勾选改推手机能直接下的官方 qwen3-4b，不再默认勾下不了的 */
+      var ppicks = pram >= 8 ? ['lightgbm', 'kronos-small', 'chronos-bolt-small', 'cryptobert', 'qwen3-4b']
         : pram >= 6 ? ['lightgbm', 'kronos-small', 'chronos-bolt-small']
         : ['lightgbm', 'kronos-mini'];
-      if (!lowFirst) ppicks = ppicks.map(function (x) { return x === 'qwen35-4b-low' ? 'qwen3-4b' : x; });
       return { picks: ppicks, explain: pram >= 8 ? ppicks[ppicks.length - 1] : null, deep: null,
         text: '本机是手机（' + (pram ? Math.round(pram) + 'GB档' : '内存未知') +
           '）：推荐 ' + ppicks.join(' + ') +
+          (pram >= 8 ? '（无审核版需电脑版搜索下载，手机推荐官方版）' : '') +
           '。Qwen4/9B大模型手机跑不了已标⛔防白下；下载自动优化地址、自动加载、更新App不重下；' +
           '大模型解释发热耗电，建议插电+仅WiFi下载。电脑版才有完整目录与Qwen4按内存分档。' };
     }
@@ -343,6 +349,22 @@
     for (var i = 0; i < GPU_VRAM.length; i++) if (GPU_VRAM[i][0].test(gpuName)) return GPU_VRAM[i][1];
     return null;
   }
+  /* v3.62 显存校正：系统上报贴着4GB上限且明显低于型号已知值
+     （如1080Ti报4GB、已知11GB）按已知值校正并标注估算；
+     上报3GB的真小显存不乱改。返回 {vramGB, estimated, reportedGB} */
+  function correctVram(gpuName, reportedGB) {
+    var known = estimateVram(gpuName);
+    var rep = (reportedGB == null || isNaN(reportedGB)) ? null : Number(reportedGB);
+    if (known && rep == null) return { vramGB: known, estimated: true, reportedGB: null };
+    if (known && rep >= 3.5 && known > rep * 1.5)
+      return { vramGB: known, estimated: true, reportedGB: rep };
+    return { vramGB: rep, estimated: false, reportedGB: rep };
+  }
+  /* 手机下不了的模型：files空且只有search（需电脑版搜索下载） */
+  function phoneBlocked(m, cfg) {
+    return deviceKind(cfg) === 'phone' && !m.builtin && !m.excluded &&
+      !(m.files && m.files.length) && !!m.search;
+  }
   /* cfg: {cores, ramGB, gpu, vramGB, isDesktop} -> 推荐档与模型id列表 */
   function recommend(cfg) {
     cfg = cfg || {};
@@ -404,18 +426,37 @@
       isDesktop: !!(root && root.ChainRadarDesktop && root.ChainRadarDesktop.downloadModel),
       isPhone: !!(root && root.ChainRadarNative && root.ChainRadarNative.modelDownload) };
   }
+  /* v3.62 防闪烁:sysInfo/modelDir 只取一次并缓存。旧版 sysInfo 回调里
+     无条件 render(el),render 又调 sysInfo,形成无限整页重绘循环,
+     卡片按钮前后闪、点按被重建的 DOM 吞掉。 */
+  var sysInfoCache = null, sysInfoFetching = false, dirCache = null, dirFetching = false;
+  function setTextIfChanged(n, t) { if (n && n.textContent !== t) n.textContent = t; }
   function render(el) {
     if (!el) return;
     if (root) root.__cr332El = el;
     autoLoad();
     var cfg = detectBrowser();
+    if (sysInfoCache) { cfg.cores = sysInfoCache.cores || cfg.cores;
+      cfg.ramGB = sysInfoCache.ramGB || cfg.ramGB;
+      if (sysInfoCache.gpu) { cfg.gpu = sysInfoCache.gpu;
+        cfg.vramGB = sysInfoCache.vramGB != null ? sysInfoCache.vramGB
+          : estimateVram(sysInfoCache.gpu);
+        cfg.vramEstimated = !!sysInfoCache.vramEstimated;
+        cfg.vramReportedGB = sysInfoCache.vramReportedGB; }
+      cfg.cpu = sysInfoCache.cpu || cfg.cpu; cfg.driver = sysInfoCache.driver || cfg.driver; }
+    /* v3.62 显存校正（1080Ti上报4GB→按型号11GB估算），结论按校正值算 */
+    var _vc = correctVram(cfg.gpu, cfg.vramGB);
+    cfg.vramGB = _vc.vramGB;
+    if (_vc.estimated) { cfg.vramEstimated = true;
+      if (cfg.vramReportedGB == null) cfg.vramReportedGB = _vc.reportedGB; }
     var rec = recommend(cfg);
     var st = loadState();
     var prefs = loadState().__prefs || {};
     var lowFirst = prefs.lowFirst !== false;
     var manualKey = prefs.manualTier || 'auto';
     var manual = MANUAL_TIERS.filter(function (t) { return t.key === manualKey; })[0];
-    if (manual && manual.cfg) cfg = Object.assign({}, cfg, manual.cfg);
+    if (manual && manual.cfg) { cfg = Object.assign({}, cfg, manual.cfg);
+      cfg.vramEstimated = false; cfg.vramReportedGB = null; }
     var prof = profileGpu(cfg.gpu);
     var combo = recommendCombo(cfg, lowFirst);
     var html = '<div class="mine-card"><h3>本地模型中心 <span class="ver-badge">v' + VERSION + '</span></h3>' +
@@ -423,7 +464,10 @@
       '<b style="font-size:16px">🖥 本机硬件（第一屏）</b>' +
       '<p class="muted small" id="cr332Cfg" style="margin:4px 0">检测中…</p>' +
       '<p class="muted small" style="margin:4px 0">显卡：<b>' + esc(cfg.gpu || '未检测到（识别失败可手动选档）') + '</b>' +
-      (cfg.vramGB != null ? ' · 显存约' + cfg.vramGB + 'GB' : ' · 显存未知') +
+      (cfg.vramGB != null ? ' · 显存约' + cfg.vramGB + 'GB' +
+        (cfg.vramEstimated ? '（按型号估算' +
+          (cfg.vramReportedGB != null ? '，系统上报' + cfg.vramReportedGB + 'GB' : '') + '）' : '')
+        : ' · 显存未知') +
       (cfg.driver ? ' · 驱动 ' + esc(cfg.driver) : ' · 驱动未知') +
       ' · 架构 ' + esc(prof.arch) + '（' + esc(prof.cc) + '）<br>后端：' + esc(prof.backend) +
       (prof.note ? '<br>' + esc(prof.note) : '') +
@@ -440,7 +484,7 @@
       '</p>' +
       '<p style="margin:6px 0"><b>✅ ' + esc(combo.text) + '</b></p>' +
       '<p class="muted small" style="margin:4px 0">安全：只下白名单可信发布者（' + TRUSTED.join('/') +
-      '）免登录 GGUF/safetensors，SHA256 校验不符删掉换源；不收不明魔改，不承诺无病毒；' +
+      '）免登录 GGUF/safetensors，主权重文件强制校验SHA256（拿不到登记哈希不放行）、不符删掉换源；config/tokenizer等小文件无登记哈希时放行；不收不明魔改，不承诺无病毒；' +
       'llama.cpp 禁用 RPC、只监听 127.0.0.1、随机 API 密钥。低限制版质量可能下降，官方备选一键切换。</p>' +
       '<div class="btn-row" style="flex-wrap:wrap;gap:6px">' +
       '<label>手动选档 <select id="cr332Tier">' +
@@ -482,8 +526,13 @@
       '<p class="muted small" id="cr332EnableMsg" style="margin:4px 0"></p></div>';
     var lastGroup = '';
     sortCatalog(CATALOG, cfg, lowFirst).forEach(function (m) {
-      var done = m.builtin || (st[m.id] && st[m.id].status === 'done');
+      /* v3.62 deleted 是持久状态：render/showDir/autoLoad 都尊重，
+         只有真重新下载完成或用户撤销才恢复 done */
+      var deleted = !!(st[m.id] && st[m.id].status === 'deleted');
+      var done = !deleted && (m.builtin || (st[m.id] && st[m.id].status === 'done'));
       var isRec = combo.picks.indexOf(m.id) >= 0;
+      var pBlocked = phoneBlocked(m, cfg); /* 手机下不了search-only，不默认勾选 */
+      var isLLM = m.group === '本地解释' || m.group === '深度复盘';
       var vd = verdictFor(m, cfg);
       var stier = applyBench(speedTier(m, cfg), st[m.id] && st[m.id].bench);
       var cantRun = stier.tier === '⛔跑不了';
@@ -493,9 +542,11 @@
         esc((m.name + ' ' + m.group + ' ' + m.restriction + ' ' + m.base + ' ' + m.publisher).toLowerCase()) +
         '" data-tier="' + esc(stier.tier) + '" style="border-top:1px solid rgba(128,140,160,.25);padding:8px 0">' +
         '<label><input type="checkbox" class="cr332pick" value="' + m.id + '"' +
-        (isRec && !done && !cantRun ? ' checked' : '') + (m.builtin || cantRun ? ' disabled' : '') +
+        (isRec && !done && !cantRun && !pBlocked ? ' checked' : '') +
+        (m.builtin || cantRun || pBlocked ? ' disabled' : '') +
         '> <b>' + esc(m.name) + '</b></label> ' +
-        (isRec ? '<span class="ver-badge">本机推荐</span> ' : '') +
+        (isRec ? '<span class="ver-badge">本机推荐' + (pBlocked ? '（需电脑版下载）' : '') + '</span> ' : '') +
+        (pBlocked && !isRec ? '<span class="ver-badge">需电脑版下载</span> ' : '') +
         '<span class="ver-badge">' + esc(m.restriction) + '</span> ' +
         '<span class="ver-badge" style="background:' + stier.color + ';color:#111">' + esc(stier.tier) + '</span> ' +
         '<span class="ver-badge">' + esc(runsOn(m)) + '</span> ' +
@@ -509,33 +560,126 @@
         (stier.why ? '（' + esc(stier.why) + '）' : '') +
         (m.excluded ? '<br><b style="color:#f87171">' + esc(m.excluded) + '</b>' : '') + '</p>' +
         '<span class="muted small" id="cr332st-' + m.id + '">' +
-        (m.builtin ? '已内置，影子运行' : cantRun ? '⛔跑不了，禁用下载（见上差多少）' :
+        (m.builtin ? '已内置，影子运行' : deleted ? '已删除（可撤销恢复，或重新勾选下载）' :
+          pBlocked && !done ? '需电脑版下载：手机下不了搜索版，请勾官方备选或小模型' :
+          cantRun ? '⛔跑不了，禁用下载（见上差多少）' :
           done ? '已下载（' + esc(st[m.id].source || '') + '）' : '未下载') +
         '</span> <span class="muted small" id="cr332pg-' + m.id + '"></span>' +
+        /* v3.62 撤销入口状态驱动渲染，重绘后不消失 */
+        (deleted && !m.builtin && !m.excluded
+          ? ' <button class="cr332undo" data-id="' + m.id + '" data-trash="' +
+            esc(st[m.id].trash || '') + '" style="background:#334155;color:#fff;border:0;' +
+            'border-radius:6px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer">↩ 撤销删除</button>'
+          : '') +
         (m.builtin || m.excluded ? '' :
-          ' <button class="cr332enable" data-id="' + m.id + '" id="cr332en-' + m.id + '" style="background:' +
-          ((st[m.id] && st[m.id].enabled) ? '#2ecc71' : '#ff8c1a') +
-          ';color:#111;border:0;border-radius:6px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer">' +
-          ((st[m.id] && st[m.id].enabled) ? '● 已启用·影子运行中（点停用）' : '▶ 启用这个模型') + '</button>' +
-          ' <button class="cr332del" data-id="' + m.id + '" style="background:#dc2626;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer">🗑 删除</button>' +
-          (done ? ' <button class="cr332bench" data-id="' + m.id + '" style="background:#0ea5e9;color:#fff;border:0;border-radius:6px;padding:8px 12px;cursor:pointer">⏱ 本机测速</button>' : '') +
+          /* v3.56 未下载时启用/删除置灰禁用,不许看起来能点 */
+          ' <button class="cr332enable" data-id="' + m.id + '" id="cr332en-' + m.id + '"' +
+          (done ? '' : ' disabled title="还没下载，先勾选下载，下完自动启用"') +
+          ' style="background:' + (!done ? '#475569' : (st[m.id] && st[m.id].enabled) ? '#2ecc71' : '#ff8c1a') +
+          ';color:' + (!done ? '#cbd5e1' : '#111') + ';border:0;border-radius:6px;padding:8px 14px;font-size:14px;font-weight:700;cursor:' +
+          (done ? 'pointer' : 'not-allowed') + ';opacity:' + (done ? '1' : '.65') + '">' +
+          (!done ? '未下载·先下载' : (st[m.id] && st[m.id].enabled) ? '● 已启用·影子运行中（点停用）' : '▶ 启用这个模型') + '</button>' +
+          ' <button class="cr332del" data-id="' + m.id + '"' +
+          (done ? '' : ' disabled title="还没下载，没有可删的文件"') +
+          ' style="background:' + (done ? '#dc2626' : '#475569') + ';color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:14px;font-weight:700;cursor:' +
+          (done ? 'pointer' : 'not-allowed') + ';opacity:' + (done ? '1' : '.65') + '">🗑 删除</button>' +
+          /* v3.62 tok/s 测速只对本地大模型(LLM)有意义；Kronos/Chronos/CryptoBERT
+             不是生成模型，不拿Qwen速度冒充它们的成绩 */
+          (done && isLLM ? ' <button class="cr332bench" data-id="' + m.id + '" style="background:#0ea5e9;color:#fff;border:0;border-radius:6px;padding:8px 12px;cursor:pointer">⏱ 本机测速</button>'
+            : done ? ' <button disabled title="这类模型不是生成模型，没有tok/s速度，保留预估标签" style="background:#475569;color:#cbd5e1;border:0;border-radius:6px;padding:8px 12px;cursor:not-allowed;opacity:.65">⏱ 测速仅本地大模型</button>' : '') +
           (m.fallbackId ? ' <button class="cr332fallback" data-id="' + m.fallbackId +
             '" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:8px 12px;cursor:pointer">官方备选一键切换</button>' : '')) +
         '</div>';
     });
-    html += '<div class="btn-row"><button class="btn sm" id="cr332Dl">下载勾选的模型</button>' +
+    html += '<div class="btn-row"><button class="btn sm" id="cr332Dl"' +
+      (el.__cr332DlBusy ? ' disabled' : '') + '>下载勾选的模型</button>' +
       '<button class="btn ghost sm" id="cr332Cancel">取消下载</button></div>' +
       '<p class="muted small">下完只作影子证据，验证不过不影响正式提醒；不承诺收益。' +
-      '全部模型下完强制校验SHA256哈希（与官方仓库登记值比对），对不上自动删掉换地址重下，防病毒防篡改；只下gguf/safetensors安全格式，不碰可执行文件。</p></div>';
-    el.innerHTML = html;
+      '主权重文件（gguf/safetensors）下完强制校验SHA256哈希（与官方仓库登记值比对，拿不到登记哈希不放行），对不上自动删掉换地址重下，防病毒防篡改；config/tokenizer等小文件无登记哈希时放行（不算权重校验）；只下gguf/safetensors等模型格式，不碰可执行文件。</p></div>';
+    /* v3.62 增量更新:HTML 没变不重建 DOM(按钮状态/滚动/输入全保留);
+       变了才替换,并恢复滚动位置与搜索框内容焦点,防前后闪。
+       v3.62 重建前保存并恢复:用户动过的勾选/下载源单选/筛选/路径输入/
+       进度文本,不再整页重建全丢。筛选存 el.__cr332Filter 跨 render 保留,
+       HTML不变时闭包也不再把筛选重置。 */
+    var _sameHtml = el.__cr332Html === html && !!el.firstChild;
+    var _scrollEl = el, _st = 0, _searchVal = '', _searchFocus = false;
+    if (!_sameHtml) {
+      var _oldSearch = el.querySelector('#cr332Search');
+      if (_oldSearch) { _searchVal = _oldSearch.value || '';
+        _searchFocus = document.activeElement === _oldSearch; }
+      var _keepPicks = {};
+      Array.prototype.forEach.call(el.querySelectorAll('.cr332pick'), function (cb) {
+        if (cb.dataset && cb.dataset.touched) _keepPicks[cb.value] = cb.checked;
+      });
+      var _keepSrc = null;
+      if (el.__cr332SrcTouched) {
+        var _srcChecked = el.querySelector('input[name="cr332src"]:checked');
+        if (_srcChecked) _keepSrc = _srcChecked.value;
+      }
+      var _keepDir = null, _keepDirDirty = false, _keepDirFocus = false;
+      var _oldDir = el.querySelector('#cr332DirInput');
+      if (_oldDir) { _keepDir = _oldDir.value || '';
+        _keepDirDirty = !!(_oldDir.dataset && _oldDir.dataset.dirty);
+        _keepDirFocus = document.activeElement === _oldDir; }
+      var _keepPg = {};
+      Array.prototype.forEach.call(el.querySelectorAll('[id^="cr332pg-"]'), function (n) {
+        if (n.textContent) _keepPg[n.id] = n.textContent;
+      });
+      var _oldEnableMsg = el.querySelector('#cr332EnableMsg');
+      var _keepEnableMsg = _oldEnableMsg ? _oldEnableMsg.textContent : '';
+      var _n = el; while (_n && _n !== document.body) {
+        if (_n.scrollHeight > _n.clientHeight + 4) { _scrollEl = _n; _st = _n.scrollTop; break; }
+        _n = _n.parentElement; }
+      el.innerHTML = html; el.__cr332Html = html;
+      if (_st) _scrollEl.scrollTop = _st;
+      if (_searchVal) { var _ns = el.querySelector('#cr332Search');
+        if (_ns) { _ns.value = _searchVal; if (_searchFocus) _ns.focus(); } }
+      Array.prototype.forEach.call(el.querySelectorAll('.cr332pick'), function (cb) {
+        if (Object.prototype.hasOwnProperty.call(_keepPicks, cb.value) && !cb.disabled) {
+          cb.checked = _keepPicks[cb.value];
+          if (cb.dataset) cb.dataset.touched = '1';
+        }
+      });
+      if (_keepSrc) Array.prototype.forEach.call(
+        el.querySelectorAll('input[name="cr332src"]'), function (r) {
+          r.checked = r.value === _keepSrc;
+        });
+      var _newDir = el.querySelector('#cr332DirInput');
+      if (_newDir && _keepDir != null && (_keepDirDirty || _keepDirFocus)) {
+        _newDir.value = _keepDir;
+        if (_keepDirDirty && _newDir.dataset) _newDir.dataset.dirty = '1';
+        if (_keepDirFocus) _newDir.focus();
+      }
+      Object.keys(_keepPg).forEach(function (pid) {
+        var pn2 = el.querySelector('#' + pid);
+        if (pn2 && !pn2.textContent) pn2.textContent = _keepPg[pid];
+      });
+      if (_keepEnableMsg) { var _em = el.querySelector('#cr332EnableMsg');
+        if (_em && !_em.textContent) _em.textContent = _keepEnableMsg; }
+    }
     function savePrefs(patch) { var s9 = loadState(); s9.__prefs = Object.assign({}, s9.__prefs || {}, patch); saveState(s9); }
     var tierSel = el.querySelector('#cr332Tier');
     if (tierSel) tierSel.onchange = function () { savePrefs({ manualTier: tierSel.value }); render(el); };
     var lowCb = el.querySelector('#cr332LowFirst');
     if (lowCb) lowCb.onchange = function () { savePrefs({ lowFirst: lowCb.checked }); render(el); };
+    /* v3.62 用户动过的勾选/下载源标记 touched，重建时只恢复这些，
+       没动过的仍跟随最新推荐默认 */
+    Array.prototype.forEach.call(el.querySelectorAll('.cr332pick'), function (cb) {
+      cb.onchange = function () { if (cb.dataset) cb.dataset.touched = '1'; };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('input[name="cr332src"]'), function (r) {
+      r.onchange = function () { el.__cr332SrcTouched = true; };
+    });
+    var dirInp0 = el.querySelector('#cr332DirInput');
+    if (dirInp0) dirInp0.oninput = function () {
+      if (dirInp0.dataset) dirInp0.dataset.dirty = '1';
+    };
     var searchInp = el.querySelector('#cr332Search');
-    var curGroup = '全部', curTier = '全部档';
+    /* v3.62 筛选状态跨 render 保留（存 el 上），闭包不再重置 */
+    var _flt = el.__cr332Filter || (el.__cr332Filter = { group: '全部', tier: '全部档' });
+    var curGroup = _flt.group, curTier = _flt.tier;
     function applyFilter() {
+      _flt.group = curGroup; _flt.tier = curTier;
       var q = (searchInp ? searchInp.value : '').trim().toLowerCase();
       Array.prototype.forEach.call(el.querySelectorAll('[data-cr332card]'), function (card) {
         var show = (curGroup === '全部' || card.getAttribute('data-group') === curGroup) &&
@@ -556,6 +700,9 @@
     });
     var wifiCb = el.querySelector('#cr332WifiOnly');
     if (wifiCb) wifiCb.onchange = function () { savePrefs({ wifiOnly: wifiCb.checked }); };
+    /* v3.62 重建/同HTML重绑后把保留的筛选重新应用到 DOM */
+    if (curGroup !== '全部' || curTier !== '全部档' ||
+        (searchInp && searchInp.value)) applyFilter();
     Array.prototype.forEach.call(el.querySelectorAll('.cr332bench'), function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-id');
@@ -565,18 +712,27 @@
           if (pg) pg.textContent = '测速需电脑版已启用本地Qwen；手机/网页保留预估标签';
           return;
         }
+        b.disabled = true; var _bt = b.textContent; b.textContent = '⏱ 测速中…';
         if (pg) pg.textContent = '测速中…';
         var t0 = Date.now();
+        /* v3.62 finally 必恢复按钮（成功走 render 重建也恢复旧节点兜底）；
+           空文本/ok:false 不记录成绩，不再记假的 1 tok/s */
         bridge3.localModelExplain({ system: '只回复一句话', question: '用一句话解释什么是资金费率' })
           .then(function (r) {
+            if (!r || r.ok === false || !r.text || !String(r.text).trim()) {
+              if (pg) pg.textContent = '测速无返回，未记录成绩（保留预估）' +
+                (r && r.reason ? '：' + r.reason : '');
+              return;
+            }
             var sec = Math.max(0.1, (Date.now() - t0) / 1000);
-            var chars = r && r.text ? r.text.length : 0;
-            var tok = Math.max(1, Math.round(chars / 1.5 / sec * 10) / 10);
+            var tok = Math.max(0.1, Math.round(r.text.length / 1.5 / sec * 10) / 10);
             var s10 = loadState(); s10[id] = s10[id] || {};
             s10[id].bench = { tokPerSec: tok, at: Date.now() }; saveState(s10);
             render(el);
           }).catch(function (e) {
             if (pg) pg.textContent = '测速失败保留预估：' + ((e && e.message) || e);
+          }).then(function () {
+            b.disabled = false; b.textContent = _bt;
           });
       };
     });
@@ -585,7 +741,8 @@
         var id = b.getAttribute('data-id');
         var card = el.querySelector('[data-cr332card="' + id + '"]');
         var pick = card && card.querySelector('.cr332pick');
-        if (pick) pick.checked = true;
+        if (pick && !pick.disabled) { pick.checked = true;
+          if (pick.dataset) pick.dataset.touched = '1'; }
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
         var pg = el.querySelector('#cr332pg-' + id);
         if (pg) pg.textContent = '已切换到官方备选并勾选，点下方「下载勾选的模型」';
@@ -598,16 +755,20 @@
         var bridge2 = root && root.ChainRadarDesktop;
         var pg = el.querySelector('#cr332pg-' + id);
         function afterDelete(trash) {
-          var s8 = loadState(); if (s8[id]) { s8[id].status = 'deleted'; s8[id].enabled = false; } saveState(s8);
-          var sn = el.querySelector('#cr332st-' + id); if (sn) sn.textContent = '已删除';
-          if (pg) { pg.innerHTML = '已删除 <button class="btn ghost sm" id="cr332undo-' + id + '">撤销删除</button>';
-            var ub = el.querySelector('#cr332undo-' + id);
-            if (ub) ub.onclick = function () {
-              if (bridge2 && bridge2.deleteModelUndo && trash) {
-                bridge2.deleteModelUndo(id, trash).then(function () { render(el); })
-                  .catch(function (e) { pg.textContent = '撤销失败：' + ((e && e.message) || e); });
-              } else render(el);
-            }; }
+          /* v3.62 删除持久化 trash 路径；清 dirCache 该项防 showDir 用旧
+             installed 复活；清 __doneSeen 防重下 done 被吞；禁用相关按钮；
+             render 状态驱动出撤销按钮（重绘不消失） */
+          var s8 = loadState(); s8[id] = s8[id] || {};
+          s8[id].status = 'deleted'; s8[id].enabled = false;
+          s8[id].trash = trash || ''; s8[id].deletedAt = Date.now(); saveState(s8);
+          if (dirCache && dirCache.installed) delete dirCache.installed[id];
+          if (el.__doneSeen) delete el.__doneSeen[id];
+          ['#cr332en-' + id].forEach(function (sel) {
+            var btn = el.querySelector(sel); if (btn) btn.disabled = true;
+          });
+          b.disabled = true;
+          if (pg) pg.textContent = '已删除，可点「撤销删除」恢复';
+          render(el);
         }
         if (bridge2 && bridge2.deleteModel) {
           bridge2.deleteModel(id).then(function (r) { afterDelete(r && r.trash); })
@@ -615,35 +776,60 @@
         } else afterDelete(null);
       };
     });
+    /* v3.62 撤销删除（状态驱动按钮，每次 render 重新绑定） */
+    Array.prototype.forEach.call(el.querySelectorAll('.cr332undo'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-id');
+        var trash = b.getAttribute('data-trash') || '';
+        var bridge2 = root && root.ChainRadarDesktop;
+        var pg = el.querySelector('#cr332pg-' + id);
+        function afterUndo() {
+          var s8 = loadState(); s8[id] = s8[id] || {};
+          s8[id].status = 'done'; s8[id].enabled = true;
+          delete s8[id].trash; delete s8[id].deletedAt; saveState(s8);
+          dirCache = null; /* 重新扫文件夹 installed，不用旧缓存 */
+          if (pg) pg.textContent = '已撤销删除，模型恢复';
+          render(el);
+        }
+        if (bridge2 && bridge2.deleteModelUndo && trash) {
+          b.disabled = true;
+          bridge2.deleteModelUndo(id, trash).then(afterUndo)
+            .catch(function (e) { b.disabled = false;
+              if (pg) pg.textContent = '撤销失败：' + ((e && e.message) || e); });
+        } else afterUndo(); /* 手机/网页删除只改状态，撤销即恢复 */
+      };
+    });
     function showCfg(c) {
       var n = el.querySelector('#cr332Cfg'); if (!n) return;
       n.textContent = '本机：' + (c.cores ? c.cores + '核' : '核数未知') + ' · 内存' +
         (c.ramGB ? Math.round(c.ramGB) + 'GB' : '未知') + ' · 显卡' + (c.gpu || '未检测到') +
-        (c.vramGB != null ? '（约' + c.vramGB + 'GB显存）' : '') +
+        (c.vramGB != null ? '（约' + c.vramGB + 'GB显存' +
+          (c.vramEstimated ? '，按型号估算' +
+            (c.vramReportedGB != null ? '，系统上报' + c.vramReportedGB + 'GB' : '') : '') + '）' : '') +
         (c.isDesktop ? ' · 电脑版可直接下载' : c.isPhone ? ' · App版可直接下载到手机，下完自动加载' : ' · 网页版请用App/电脑版下载');
     }
     showCfg(cfg);
     var bridge = root && root.ChainRadarDesktop;
-    if (bridge && bridge.sysInfo) {
+    if (bridge && bridge.sysInfo && !sysInfoCache && !sysInfoFetching) {
+      sysInfoFetching = true;
       bridge.sysInfo().then(function (s) {
+        sysInfoFetching = false;
         if (!s) return;
-        cfg.cores = s.cores || cfg.cores;
-        cfg.ramGB = s.ramGB || cfg.ramGB;
-        if (s.gpu) { cfg.gpu = s.gpu; cfg.vramGB = s.vramGB || estimateVram(s.gpu); }
-        cfg.cpu = s.cpu || cfg.cpu; cfg.driver = s.driver || cfg.driver;
-        if (!(manual && manual.cfg)) { render(el); return; }
-        showCfg(cfg);
-      }).catch(function () {});
+        sysInfoCache = s; /* 缓存后 render 不再调 sysInfo,循环断开,只补绘一次 */
+        if (!(manual && manual.cfg)) render(el);
+      }).catch(function () { sysInfoFetching = false; });
     }
     if (bridge && bridge.onModelProgress) {
       bridge.onModelProgress(function (p) {
         var n = el.querySelector('#cr332pg-' + p.id); if (!n) return;
-        n.textContent = p.error ? ('失败：' + p.error) :
+        var _pt = p.error ? ('失败：' + p.error) :
           p.note ? p.note :
           (p.done ? '完成' : ('下载中 ' + (p.pct != null ? p.pct + '%' : '') +
             (p.host ? ' · 来源 ' + p.host : '') + (p.speed ? ' · ' + p.speed : '') +
             (p.eta ? ' · ' + p.eta : '') + (p.file ? ' ' + p.file : '')));
-        if (p.done && !p.error) {
+        setTextIfChanged(n, _pt); /* 进度文本没变不碰 DOM */
+        if (p.done && !p.error && !(el.__doneSeen && el.__doneSeen[p.id])) {
+          (el.__doneSeen = el.__doneSeen || {})[p.id] = 1;
           var s2 = loadState(); s2[p.id] = { status: 'done', at: Date.now(), source: p.source, enabled: true };
           saveState(s2);
           var sn = el.querySelector('#cr332st-' + p.id);
@@ -654,25 +840,43 @@
     function showDir(s) {
       if (!s) return;
       var dp = el.querySelector('#cr332DirPath'), di = el.querySelector('#cr332DirInfo');
-      if (dp) dp.textContent = s.dir || '—';
-      var inp = el.querySelector('#cr332DirInput'); if (inp && s.dir) inp.value = s.dir;
-      if (di) di.textContent = (s.drive ? (s.drive.letter + ' ' + s.drive.media +
+      setTextIfChanged(dp, s.dir || '—');
+      /* v3.62 路径输入聚焦/已手填修改时不覆盖 */
+      var inp = el.querySelector('#cr332DirInput');
+      if (inp && s.dir && document.activeElement !== inp &&
+          !(inp.dataset && inp.dataset.dirty)) inp.value = s.dir;
+      if (di) setTextIfChanged(di, (s.drive ? (s.drive.letter + ' ' + s.drive.media +
         (s.drive.freeGB != null ? ' · 可用' + s.drive.freeGB + 'GB' : '')) : '') +
-        (s.note ? ' · ' + s.note : '') + (s.canceled ? ' · 已取消' : '');
+        (s.note ? ' · ' + s.note : '') + (s.canceled ? ' · 已取消' : ''));
       if (s.installed) Object.keys(s.installed).forEach(function (id) {
+        /* v3.62 已删除的不被旧 installed 复活（真重下/撤销才恢复） */
+        var _cur = loadState()[id];
+        if (_cur && _cur.status === 'deleted') return;
         var sn = el.querySelector('#cr332st-' + id);
         if (sn) sn.textContent = '已下载（' + s.installed[id].sizeMB + 'MB，在上面文件夹里）';
-        var s3 = loadState(); s3[id] = s3[id] || {}; s3[id].status = 'done'; s3[id].at = Date.now(); s3[id].source = '本地文件夹'; if (s3[id].enabled == null) s3[id].enabled = true; saveState(s3); var eb = el.querySelector('#cr332en-' + id); if (eb && s3[id].enabled) { eb.textContent = '● 已启用·影子运行中（点停用）'; eb.style.background = '#2ecc71'; }
+        var s3 = loadState(); s3[id] = s3[id] || {};
+        if (s3[id].status !== 'done' || s3[id].enabled == null) {
+          s3[id].status = 'done'; s3[id].at = Date.now(); s3[id].source = '本地文件夹';
+          if (s3[id].enabled == null) s3[id].enabled = true; saveState(s3); }
+        var eb = el.querySelector('#cr332en-' + id);
+        if (eb && s3[id].enabled) { setTextIfChanged(eb, '● 已启用·影子运行中（点停用）');
+          if (eb.style.background !== 'rgb(46, 204, 113)') eb.style.background = '#2ecc71';
+          if (eb.disabled) eb.disabled = false; }
       });
     }
     function dirCall(fn) {
       if (!bridge || !fn) { alert('手动选文件夹请在电脑版操作'); return; }
-      fn().then(showDir).catch(function (e) {
+      return fn().then(function (r) { if (r && r.dir) dirCache = r; showDir(r); }).catch(function (e) {
         var di = el.querySelector('#cr332DirInfo');
         if (di) di.textContent = '失败：' + ((e && e.message) || e);
       });
     }
-    if (bridge && bridge.modelDirGet) dirCall(function () { return bridge.modelDirGet(); });
+    if (bridge && bridge.modelDirGet) {
+      if (dirCache) showDir(dirCache);
+      else if (!dirFetching) { dirFetching = true;
+        dirCall(function () { return bridge.modelDirGet(); })
+          .then(function () { dirFetching = false; }, function () { dirFetching = false; }); }
+    }
     else if (root.ChainRadarNative && root.ChainRadarNative.modelScan) {
       try { var sc = JSON.parse(root.ChainRadarNative.modelScan());
         cfg.ramGB = sc.ramGB || cfg.ramGB; cfg.cores = sc.cores || cfg.cores;
@@ -726,17 +930,29 @@
     };
     var dlBtn = el.querySelector('#cr332Dl');
     if (dlBtn) dlBtn.onclick = function () {
+      /* v3.62 防连点/并发：一次只跑一轮，勾选的模型顺序下载，
+         不再全部同时开下写坏同一 .part；取消按钮停当前这个 */
+      if (el.__cr332DlBusy) { alert('已有模型正在下载，请等它下完或先点「取消下载」'); return; }
       var srcEl = el.querySelector('input[name="cr332src"]:checked');
       var source = srcEl ? srcEl.value : 'auto';
       var picks = Array.prototype.slice.call(el.querySelectorAll('.cr332pick:checked'))
         .map(function (x) { return x.value; });
       if (!picks.length) { alert('先勾选要下载的模型'); return; }
-      picks.forEach(function (id) {
+      el.__cr332DlBusy = true;
+      var _dlText = dlBtn.textContent;
+      dlBtn.disabled = true; dlBtn.textContent = '下载中…（点「取消下载」可停当前）';
+      var _dlCancelled = false;
+      function one(id) {
+        if (_dlCancelled) { var cn = el.querySelector('#cr332pg-' + id);
+          if (cn) cn.textContent = '已取消，未开始下载'; return Promise.resolve(); }
         var m = CATALOG.filter(function (x) { return x.id === id; })[0];
-        if (!m || m.builtin) return;
+        if (!m || m.builtin) return Promise.resolve();
+        /* v3.62 真重新下载前清 doneSeen，done 不被旧记录吞 */
+        if (el.__doneSeen) delete el.__doneSeen[id];
         if (root.ChainRadarNative && root.ChainRadarNative.modelDownload) {
           if (!m.files.length) { var nn = el.querySelector('#cr332pg-' + id);
-            if (nn) nn.textContent = '无审核魔改版需电脑版自动搜索下载；手机请勾官方原版或小模型'; return; }
+            if (nn) nn.textContent = '无审核魔改版需电脑版自动搜索下载；手机请勾官方原版或小模型';
+            return Promise.resolve(); }
           /* v3.51: 不传 null 哈希（安卓 optString 会把 JSON null 读成
              字符串 "null"，旧版拿它当哈希比对导致下完必报对不上）；
              传 repo/path，原生端向官方仓库取登记哈希逐个校验。 */
@@ -749,22 +965,48 @@
           root.ChainRadarNative.modelDownload(JSON.stringify(payload));
           var pn = el.querySelector('#cr332pg-' + id);
           if (pn) pn.textContent = '已开始下载到手机，下完自动加载启用…';
-        } else if (bridge && bridge.downloadModel) {
-          bridge.downloadModel({ id: m.id, source: source, sha256: m.sha256 || null,
+          return Promise.resolve();
+        }
+        if (bridge && bridge.downloadModel) {
+          var pg0 = el.querySelector('#cr332pg-' + id);
+          if (pg0) pg0.textContent = '开始下载…';
+          return bridge.downloadModel({ id: m.id, source: source, sha256: m.sha256 || null,
+            /* v3.62 传预期大小与官方标记：搜索大小上限按 sizeMB*1.5，
+               官方备选不搜无审核仓 */
+            sizeMB: m.sizeMB || 0,
+            official: m.restriction === '官方标准',
             search: m.search || null,
             files: m.files.map(function (f) {
               return { name: f.name, repo: f.repo || null, path: f.path || null,
+                sha256: f.sha256 || null,
                 cn: f.cn, cnAlt: f.cnAlt, intl: f.intl,
                 candidates: candidatesFor(f, source) };
-            }) }).catch(function (e) {
+            }) }).then(function () {
+            /* 真下载完成：deleted 状态由进度 done 事件清，这里兜底清 trash */
+            var s11 = loadState();
+            if (s11[id] && s11[id].status === 'deleted') {
+              s11[id] = { status: 'done', at: Date.now(), source: source, enabled: true };
+              saveState(s11);
+            }
+            if (dirCache && dirCache.installed)
+              dirCache.installed[id] = dirCache.installed[id] || { files: 1, sizeMB: m.sizeMB || 0 };
+          }).catch(function (e) {
+            if (String((e && e.message) || e).indexOf('已取消') >= 0) _dlCancelled = true;
             var n = el.querySelector('#cr332pg-' + id);
             if (n) n.textContent = '失败：' + ((e && e.message) || e);
           });
-        } else {
-          m.files.forEach(function (f) {
-            window.open(source === 'intl' ? f.intl : f.cn, '_blank', 'noopener');
-          });
         }
+        m.files.forEach(function (f) {
+          window.open(source === 'intl' ? f.intl : f.cn, '_blank', 'noopener');
+        });
+        return Promise.resolve();
+      }
+      picks.reduce(function (chain, id) {
+        return chain.then(function () { return one(id); });
+      }, Promise.resolve()).then(function () {
+        el.__cr332DlBusy = false;
+        dlBtn.disabled = false; dlBtn.textContent = _dlText;
+        render(el);
       });
     };
     var cancelBtn = el.querySelector('#cr332Cancel');
@@ -780,6 +1022,7 @@
       if (n) n.textContent = p.error ? ('失败：' + p.error) : p.note ? p.note :
         (p.done ? '完成，已自动加载启用' : ('下载中 ' + (p.pct != null ? p.pct + '%' : ''))); }
     if (p.done && !p.error) {
+      /* 真下载完成才清 deleted/trash（整对象替换） */
       var s2 = loadState(); s2[p.id] = { status: 'done', at: Date.now(), source: p.source || '手机本地', enabled: true };
       saveState(s2);
       if (el) { var sn = el.querySelector('#cr332st-' + p.id);
@@ -794,6 +1037,8 @@
       var sc = JSON.parse(root.ChainRadarNative.modelScan());
       var st = loadState(), loaded = [];
       Object.keys(sc.installed || {}).forEach(function (id) {
+        /* v3.62 已删除的不被手机 autoLoad 复活（真重下/撤销才恢复） */
+        if (st[id] && st[id].status === 'deleted') return;
         st[id] = st[id] || {}; st[id].status = 'done'; st[id].source = '手机本地';
         if (st[id].enabled == null) st[id].enabled = true;
         if (st[id].enabled) loaded.push(id);
@@ -807,7 +1052,8 @@
     profileGpu: profileGpu, verdictFor: verdictFor, sortCatalog: sortCatalog,
     recommendCombo: recommendCombo, MANUAL_TIERS: MANUAL_TIERS, deviceKind: deviceKind,
     runsOn: runsOn, speedTier: speedTier, applyBench: applyBench, TIERS: TIERS, PHONE_OK: PHONE_OK, recommend: recommend,
-    estimateVram: estimateVram, fmtSize: fmtSize, render: render,
+    estimateVram: estimateVram, correctVram: correctVram, phoneBlocked: phoneBlocked,
+    fmtSize: fmtSize, render: render,
     candidatesFor: candidatesFor, enabledModels: function () { var s5 = loadState(); return CATALOG.filter(function (m) { return m.builtin || (s5[m.id] && s5[m.id].status === 'done' && s5[m.id].enabled); }).map(function (m) { return m.id; }); } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.CRV332 = api;

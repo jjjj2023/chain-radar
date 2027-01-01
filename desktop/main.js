@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const https = require('https');
 const crypto = require('crypto');
-const MDL = require('./model-dl.js'); /* v3.54 下载地址优化纯逻辑 */
+const MDL = require('./model-dl.js'); /* v3.56 下载地址优化纯逻辑 */
 
 /* v3.32 Windows 通知身份：不设 AppUserModelId 时系统通知头显示
    electron.app.Electron；设成与 appId 一致后显示「链上雷达」。 */
@@ -112,6 +112,7 @@ else {
   const MODEL_HOSTS = ['huggingface.co', 'hf.co', 'hf-mirror.com', 'modelscope.cn',
     'modelscope.oss-cn-beijing.aliyuncs.com'];
   let modelDlAbort = null;
+  const modelDlGuard = MDL.createDownloadGuard(); /* v3.59 单活动下载守卫 */
   function modelProgress(p) {
     if (win && !win.isDestroyed()) win.webContents.send('cr-model-progress', p);
   }
@@ -231,15 +232,20 @@ else {
   function modelDirEntries(dir) {
     const out = {};
     try {
-      fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).forEach(e => {
-        let bytes = 0, files = 0;
+      /* v3.59: 跳过 .trash-* 删除回收站目录；只有主权重文件存在才算已安装，
+         只有 config.json 等小文件不自动启用 */
+      fs.readdirSync(dir, { withFileTypes: true })
+        .filter(e => e.isDirectory() && !e.name.startsWith('.')).forEach(e => {
+        let bytes = 0, files = 0; const names = [];
         try {
           fs.readdirSync(path.join(dir, e.name)).forEach(f => {
             if (/\.part$/i.test(f)) return;
-            try { bytes += fs.statSync(path.join(dir, e.name, f)).size; files++; } catch (err) {}
+            try { const sz = fs.statSync(path.join(dir, e.name, f)).size;
+              if (sz > 0) { bytes += sz; files++; names.push(f); } } catch (err) {}
           });
         } catch (err) {}
-        if (files) out[e.name] = { files, sizeMB: Math.round(bytes / 1048576) };
+        if (files && MDL.hasMainWeight(names))
+          out[e.name] = { files, sizeMB: Math.round(bytes / 1048576) };
       });
     } catch (e) {}
     return out;
@@ -312,9 +318,13 @@ else {
       } catch (e) { /* 驱动拿不到标未知，不编造 */ }
     }
     const cpus = os.cpus();
+    /* v3.59: AdapterRAM uint32 上限约4GB，1080Ti(11GB)常上报4GB；
+       明显低于型号已知显存时按已知值校正并标注估算 */
+    const vc = MDL.correctVram(gpu, vramGB);
     return { cores: cpus.length, cpu: cpus[0] ? cpus[0].model.trim() : '',
       ramGB: Math.round(os.totalmem() / 1073741824),
-      platform: process.platform, arch: process.arch, gpu: gpu, driver, vramGB };
+      platform: process.platform, arch: process.arch, gpu: gpu, driver,
+      vramGB: vc.vramGB, vramEstimated: vc.estimated, vramReportedGB: vc.reportedGB };
   });
   function downloadOne(url, dest, onPct, signal, depth) {
     return new Promise((resolve, reject) => {
@@ -399,7 +409,7 @@ else {
       try { u = new URL(url); } catch (e) { return resolve({ url, ok: false, ms: 0, error: '地址无效' }); }
       if (!hostAllowed(u)) return resolve({ url, ok: false, ms: 0, error: '域名不在优选名单：' + u.hostname });
       if ((depth || 0) > 10) return resolve({ url, ok: false, ms: Date.now() - t0, error: '跳转次数过多' });
-      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.54', Range: 'bytes=0-262143' } }, (res) => {
+      const req = https.get(u, { headers: { 'User-Agent': 'ChainRadar/3.56', Range: 'bytes=0-262143' } }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();
           return resolve(probeOne(new URL(res.headers.location, u).href, (depth || 0) + 1)
@@ -505,10 +515,17 @@ else {
     const entry = tree.find(e => e && e.path === f.path);
     return entry && entry.lfs && entry.lfs.oid ? String(entry.lfs.oid).toLowerCase() : null;
   }
-  async function findUncensoredModel(id, search, source) {
-    const q = encodeURIComponent(String(search.query || 'Qwen3-4B abliterated GGUF'));
+  /* v3.59: 官方模式不加 abliterated 过滤（且排除无审核仓）；大小上限按
+     预期 sizeMB*1.5（9B 5.3GB/Qwen4 23-37GB 不再被 4.5GB 硬卡）；
+     分片组必须齐全才下，缺片明确报错。返回文件数组。 */
+  async function findSearchModel(id, search, source, expectedSizeMB, official) {
+    let query = String(search.query || 'Qwen3-4B abliterated GGUF');
+    if (official) query = query.replace(/\s*(abliterated|uncensored)\s*/gi, ' ').trim();
+    const q = encodeURIComponent(query);
     const pattern = String(search.filePattern || 'Q4_K_M');
-    modelProgress({ id, source, note: '正在白名单可信发布者中搜索无审核/低限制版（免登录GGUF、带哈希、下载量优先）…' });
+    modelProgress({ id, source, note: official
+      ? '正在白名单可信发布者中搜索官方版（免登录GGUF、带哈希、下载量优先）…'
+      : '正在白名单可信发布者中搜索无审核/低限制版（免登录GGUF、带哈希、下载量优先）…' });
     let models = null, lastErr = null;
     for (const b of ['https://hf-mirror.com', 'https://huggingface.co']) {
       try {
@@ -516,28 +533,36 @@ else {
         if (Array.isArray(r) && r.length) { models = r; break; }
       } catch (e) { lastErr = e; }
     }
-    if (!models) throw lastErr || new Error('没搜到低限制版，请一键切换官方备选');
+    if (!models) throw lastErr || new Error(official
+      ? '没搜到官方版，请重试或切换下载源' : '没搜到低限制版，请一键切换官方备选');
     const ranked = models
-      .filter(m => m && m.id && !m.gated && /abliterated|uncensored/i.test(m.id) &&
-        /^(huihui-ai|bartowski|mradermacher|unsloth|ggml-org|Qwen)\//i.test(m.id))
+      .filter(m => m && m.id && !m.gated && MDL.repoAllowed(m.id, official))
       .sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+    let incompleteErr = null;
     for (const m of ranked.slice(0, 6)) {
       try {
         const tree = await repoTree(m.id);
-        const ggufs = tree.filter(e => e && /\.gguf$/i.test(e.path || '') && e.lfs && e.lfs.oid &&
-          (e.lfs.size || e.size || 0) < 4.5 * 1024 * 1024 * 1024);
-        const pick = ggufs.find(e => e.path.includes(pattern)) ||
-          ggufs.find(e => /Q4_K_S|Q5_K_M/i.test(e.path)) || ggufs[0];
+        const pick = MDL.pickGgufSet(tree, pattern, expectedSizeMB);
         if (!pick) continue;
-        const name = path.basename(pick.path);
-        modelProgress({ id, source, note: '已找到低限制版（白名单发布者）：' + m.id +
-          '（下载量 ' + (m.downloads || 0) + '），下完校验SHA256哈希' });
-        return { name, repo: m.id, path: pick.path, sha256: String(pick.lfs.oid).toLowerCase(),
-          candidates: ['https://hf-mirror.com/' + m.id + '/resolve/main/' + pick.path,
-            'https://huggingface.co/' + m.id + '/resolve/main/' + pick.path] };
+        if (pick.incomplete) {
+          incompleteErr = new Error('找到的模型是分片版但分片不完整（共' + pick.total +
+            '片、仓库只有第' + pick.have.join('/') + '片），不下残缺版；请重试或切换官方备选');
+          continue; /* 先试其他仓库有没有完整版 */
+        }
+        modelProgress({ id, source, note: '已找到' + (official ? '官方版' : '低限制版') +
+          '（白名单发布者）：' + m.id + '（下载量 ' + (m.downloads || 0) + '，' +
+          (pick.sharded ? '分片共' + pick.files.length + '片全下，' : '') +
+          '约' + (pick.totalBytes / 1073741824).toFixed(1) + 'GB），下完逐个校验SHA256哈希' });
+        return pick.files.map(e => ({ name: path.basename(e.path), repo: m.id, path: e.path,
+          sha256: String(e.lfs.oid).toLowerCase(),
+          candidates: ['https://hf-mirror.com/' + m.id + '/resolve/main/' + e.path,
+            'https://huggingface.co/' + m.id + '/resolve/main/' + e.path] }));
       } catch (e) { /* 这个仓库查不到就试下一个 */ }
     }
-    throw new Error('白名单发布者中没找到带哈希的低限制GGUF，不收不明魔改；请一键切换官方备选');
+    if (incompleteErr) throw incompleteErr;
+    throw new Error(official
+      ? '白名单发布者中没找到带哈希的官方GGUF，请重试或切换下载源'
+      : '白名单发布者中没找到带哈希的低限制GGUF，不收不明魔改；请一键切换官方备选');
   }
   ipcMain.handle('cr-model-download', async (event, req) => {
     const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
@@ -547,20 +572,51 @@ else {
     const dir = path.join(base, id);
     fs.mkdirSync(dir, { recursive: true });
     const source = req.source === 'intl' ? 'intl' : (req.source === 'auto' ? 'auto' : 'cn');
-    const signal = { onabort: null };
+    /* v3.59 并发防重：同时只下一个模型，同模型连点/多勾选并发都会写坏
+       同一 .part；第二个明确报错，等当前下完或先取消 */
+    if (!modelDlGuard.tryAcquire(id)) {
+      const busy = modelDlGuard.activeId();
+      const err = new Error('已有模型正在下载（' + busy + '），请等它下完或先点「取消下载」，不能同时下两个');
+      modelProgress({ id, done: true, error: err.message, source });
+      throw err;
+    }
+    const signal = { onabort: null, cancelled: false };
     modelDlAbort = signal;
     try {
-      if (!files.length && req.search) files = [await findUncensoredModel(id, req.search, source)];
+      if (!files.length && req.search) {
+        const official = typeof req.official === 'boolean' ? req.official
+          : typeof req.search.official === 'boolean' ? req.search.official
+          : !/abliterated|uncensored/i.test(String(req.search.query || ''));
+        files = await findSearchModel(id, req.search, source,
+          Number(req.sizeMB) || 0, official);
+      }
       for (const f of files) {
+        if (signal.cancelled) throw new Error('已取消');
         const name = path.basename(String(f.name || 'model.bin'));
         if (!MODEL_EXT_OK.test(name)) throw new Error('为防病毒拒绝下载非模型格式文件：' + name);
         const dest = path.join(dir, name);
-        if (fs.existsSync(dest) && fs.statSync(dest).size > 0) continue;
+        if (fs.existsSync(dest) && fs.statSync(dest).size > 0) {
+          /* v3.59 已有文件不无条件跳过：主权重先校验哈希，
+             对不上删掉重下；拿不到哈希明确失败，不算校验通过 */
+          if (!MDL.isWeightFile(name)) continue;
+          const want0 = await expectedHash(f).catch(() => null);
+          if (!want0) throw new Error('已有权重文件 ' + name +
+            ' 拿不到官方登记SHA256，无法确认未被篡改，未算校验通过；请联网重试');
+          modelProgress({ id, file: name, source, note: '已有文件，正在校验SHA256哈希…' });
+          if (await sha256File(dest) === want0) {
+            modelProgress({ id, file: name, source, note: '已有文件SHA256校验通过，跳过下载' });
+            continue;
+          }
+          try { fs.unlinkSync(dest); } catch (e) {}
+          try { fs.unlinkSync(dest + '.part'); } catch (e) {}
+          modelProgress({ id, file: name, source, note: '已有文件哈希对不上，已删除重新下载' });
+        }
         const rawUrls = Array.isArray(f.candidates) && f.candidates.length ? f.candidates
           : source === 'intl' ? [f.intl]
           : source === 'auto' ? [f.cn, f.cnAlt, f.intl].filter(Boolean)
           : [f.cn, f.cnAlt].filter(Boolean);
         const urls = await rankCandidates(id, name, rawUrls, source);
+        if (signal.cancelled) throw new Error('已取消');
         let ok = false;
         try {
           const dlRes = await MDL.downloadWithFallback(urls, {
@@ -580,8 +636,19 @@ else {
               }
             },
             verify: async () => {
+              if (signal.cancelled) throw new Error('已取消');
               const want = await expectedHash(f).catch(() => null);
-              if (!want) return null;
+              /* v3.59 主权重拿不到哈希不静默放行：删掉未验证文件、明确报错
+                 换源重试；config/tokenizer 等小文件无哈希放行（不算权重校验） */
+              if (!want) {
+                if (MDL.verifyOutcome(name, null, null) === 'missing') {
+                  try { fs.unlinkSync(dest); } catch (e) {}
+                  try { fs.unlinkSync(dest + '.part'); } catch (e) {}
+                  throw new Error('拿不到官方登记SHA256，权重文件 ' + name +
+                    ' 不放行，已删除未验证文件；请重试或切换下载源');
+                }
+                return null;
+              }
               modelProgress({ id, file: name, source, note: '下载完成，正在校验SHA256哈希…' });
               const got = await sha256File(dest);
               if (got !== want) {
@@ -608,12 +675,12 @@ else {
       }
       if (req.sha256) {
         const main = files.map(f => path.join(dir, path.basename(String(f.name))))
-          .find(p => p.endsWith('.gguf'));
-        if (main) {
-          const got = await sha256File(main);
-          if (got !== String(req.sha256).toLowerCase()) {
-            throw new Error('SHA256校验不一致，请切国外官方源重下');
-          }
+          .find(p => MDL.isWeightFile(p));
+        if (!main) throw new Error('指定了SHA256但找不到主权重文件校验，未算校验通过');
+        const got = await sha256File(main);
+        if (got !== String(req.sha256).toLowerCase()) {
+          try { fs.unlinkSync(main); } catch (e) {}
+          throw new Error('SHA256校验不一致，已删除该文件，请切国外官方源重下');
         }
       }
       modelProgress({ id, done: true, pct: 100, source });
@@ -623,15 +690,22 @@ else {
       throw e;
     } finally {
       if (modelDlAbort === signal) modelDlAbort = null;
+      modelDlGuard.release(id);
     }
   });
   ipcMain.on('cr-model-cancel', () => {
-    if (modelDlAbort && modelDlAbort.onabort) modelDlAbort.onabort();
+    /* v3.59 搜索/测速阶段也能取消（cancelled 标记在各阶段检查），
+       不只取消正在传数据的那一个请求 */
+    if (modelDlAbort) {
+      modelDlAbort.cancelled = true;
+      if (modelDlAbort.onabort) modelDlAbort.onabort();
+    }
   });
-  /* v3.54 删除模型（显眼可撤销）：移到 .trash-<id>-<时间>，撤销移回 */
+  /* v3.56 删除模型（显眼可撤销）：移到 .trash-<id>-<时间>，撤销移回 */
   ipcMain.handle('cr-model-delete', async (event, req) => {
     const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
     if (!id) throw new Error('模型参数无效');
+    if (modelDlGuard.activeId() === id) throw new Error('这个模型正在下载，先点「取消下载」再删除');
     const base = (await resolveModelDir(true)).dir;
     const dir = path.join(base, id);
     if (!fs.existsSync(dir)) return { ok: true, note: '本机没有这个模型文件' };
@@ -641,6 +715,7 @@ else {
   });
   ipcMain.handle('cr-model-delete-undo', async (event, req) => {
     const id = String((req && req.id) || '').replace(/[^a-z0-9-]/gi, '');
+    if (modelDlGuard.activeId() === id) throw new Error('这个模型正在下载，不能同时撤销删除');
     const trash = String((req && req.trash) || '');
     const base = (await resolveModelDir(true)).dir;
     if (!id || path.dirname(trash) !== base || !path.basename(trash).startsWith('.trash-' + id + '-'))

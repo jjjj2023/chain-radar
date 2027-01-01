@@ -181,7 +181,8 @@
 
   /* ---------- 3) 全市场费率 / OI / 爆仓表 ----------
      rows: [{symbol, price, change24h|change, volume24h|volume,
-             fundingRate（小数，如 0.0001）|fundingRatePct（百分数）,
+             fundingRate（8h小数，如 0.0001）|funding（每小时小数，全站口径）|
+             fundingRatePct（%/8h百分数）,
              openInterestUsd|oiUsd|openInterest（按美元计）, oiChangePct|oiChange24h,
              liquidation24hUsd|liquidationUsd, longLiquidationUsd, shortLiquidationUsd}]
      opts: {sortBy:'fundingAbs|funding|oi|oiChange|liquidation|volume|changeAbs|crowding',
@@ -190,7 +191,14 @@
   function normalizeMarketRow(r) {
     r = r || {};
     var fundingPct = firstNum(r, ['fundingRatePct', 'fundingPct']);
-    if (fundingPct === null) { var fr = firstNum(r, ['fundingRate', 'funding']); if (fr !== null) fundingPct = fr * 100; }
+    if (fundingPct === null) {
+      /* v3.59 口径分开：fundingRate=8h 小数（Binance/Bybit，×100 得 %/8h）；
+         funding=每小时小数（Hyperliquid 全站口径，×800 得 %/8h）。
+         旧版 funding-only 兜底把 funding 当 8h 小数，小 8 倍。 */
+      var fr8 = firstNum(r, ['fundingRate']);
+      if (fr8 !== null) fundingPct = fr8 * 100;
+      else { var frH = firstNum(r, ['funding']); if (frH !== null) fundingPct = frH * 800; }
+    }
     var longLiq = firstNum(r, ['longLiquidationUsd', 'longLiquidation', 'liqLongUsd']);
     var shortLiq = firstNum(r, ['shortLiquidationUsd', 'shortLiquidation', 'liqShortUsd']);
     var liq = firstNum(r, ['liquidation24hUsd', 'liquidationUsd', 'liquidation24h', 'liquidation']);
@@ -503,7 +511,7 @@
 
   /* ---------- 8) 首页三块：机会 / 自选异动 / 风险 ----------
      input:{tickers|rows:[{symbol,price,change24h|change,volume24h|volume,
-             aiScore|score|strength(0-100), direction, fundingRatePct|fundingRate,
+             aiScore|score|strength(0-100), direction, fundingRatePct|fundingRate|funding(每小时小数),
              riskScore(0-100), volumeRatio, liquidationUsd}],
             watchlist:[symbol|{symbol}]}
      opts:{limit=5, minAiScore=65}
@@ -584,7 +592,7 @@
         label: rows.length ? '基于 ' + rows.length + ' 个合约行情' : '暂无行情数据' } };
   }
 
-  var api = { version: '3.54', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
+  var api = { version: '3.56', credibilityBar: credibilityBar, signalScorecard: signalScorecard,
     marketTable: marketTable, normalizeMarketRow: normalizeMarketRow,
     smartMoneyEvidence: smartMoneyEvidence, tokenSafety: tokenSafety,
     narrativeHeat: narrativeHeat, NARRATIVES: NARRATIVES,

@@ -10,7 +10,7 @@
  * Node 可 require 纯函数（evaluateDaily/buildModel/cardsHTML）做单测。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
   var DAY_MS = 86400000;
   var LEDGER_KEY = 'chainradar.decision.ledger.v1';
   var LEDGER_BACKUP_KEY = 'chainradar.decision.ledger.v1.corrupt-backup';
@@ -202,6 +202,11 @@
     if (composite && (action === 'LONG' || action === 'SHORT')) {
       var compDir = composite.dir === '做多' ? 'LONG' : composite.dir === '做空' ? 'SHORT' : null;
       if (compDir && compDir !== action) compositeConflict = true;
+      /* v3.56 综合弃权但原始证据明显反向（点差≥15）同样冲突弃权，
+         不因单族封顶把反向证据藏掉。 */
+      var rawDir = composite.rawDir === '做多' ? 'LONG' : composite.rawDir === '做空' ? 'SHORT' : null;
+      var ptDiff = Math.abs((composite.longPts || 0) - (composite.shortPts || 0));
+      if (rawDir && rawDir !== action && ptDiff >= 15) compositeConflict = true;
     }
     /* v3.53 焦点币日线不足（sufficient=false，如不足200根）不得给 LONG/SHORT：
      * 池里别的币够不算数，强制弃权并写清根数。 */
@@ -624,7 +629,7 @@
           .filter(function (t) { return t && t.symbol && !t.isDelisted; });
         var pool = list.slice(0, POOL_SIZE).map(function (t) {
           return { symbol: String(t.symbol).toUpperCase(),
-            funding: num(t.fundingPct8h) !== null ? num(t.fundingPct8h) / 100 : num(t.funding) };
+            funding: num(t.fundingPct8h) !== null ? num(t.fundingPct8h) / 100 : (num(t.funding) !== null ? num(t.funding) * 8 : null) }; /* HL每小时小数→8h小数 */
         });
         if (symbol && !pool.some(function (x) { return x.symbol === symbol; })) {
           var found = list.filter(function (t) {
@@ -754,7 +759,7 @@
     var section = doc.createElement('section');
     section.id = 'v327Cards'; section.className = 'v327-wrap';
     section.setAttribute('aria-label', '今日决策三屏 v' + VERSION);
-    home.appendChild(section); /* v3.54 今日决策独立版块容器 */
+    home.appendChild(section); /* v3.56 今日决策独立版块容器 */
     renderInto(section, storage);
     return section;
   }

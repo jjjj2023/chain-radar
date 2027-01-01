@@ -86,7 +86,7 @@ echo "== compile resources =="
   --manifest AndroidManifest.xml build/res.zip \
   -A build/assets \
   --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 64 --version-name 3.60
+  --version-code 67 --version-name 3.63
 
 echo "== compile java =="
 find src -name '*.java' > build/sources.txt

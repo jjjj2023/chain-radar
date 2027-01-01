@@ -61,6 +61,15 @@
     var n = Number(v);
     return isFinite(n) ? n : null;
   }
+  /* v3.59 资金费因子与 smart/analysis 统一：扣 11% 年化中性基准，
+     -tanh((年化-11)/60)*100；旧版 -tanh(年化/50)*100 在中性年化 11%
+     时给 -21.7 分，恒偏空。基准附近≈0。 */
+  var FUNDING_BASELINE_ANNUAL_PCT = 11;
+  function fundingFactorScore(annualizedPct) {
+    var a = num(annualizedPct);
+    return a === null ? null
+      : -Math.tanh((a - FUNDING_BASELINE_ANNUAL_PCT) / 60) * 100;
+  }
   function clampInt(v, dflt, lo, hi) {
     var n = Math.floor(Number(v));
     if (!isFinite(n)) n = dflt;
@@ -180,15 +189,19 @@
     if (/fng/.test(url)) return 300000;
     return 0;
   }
-  function gateCheck(key, url, now) {
+  function gateCheck(key, url, now, opts) {
     now = now || Date.now();
     var host = gateHost(url);
     /* v3.6：先查新鲜缓存、再查暂停/黑名单——有新鲜缓存时即使端点被
      * 限流暂停或该参数被黑名单，也直接返回缓存，不发网络也不报错；
-     * 在途请求同理（加入不产生新请求）。 */
-    var c = gateCache[key];
-    if (c && c.until > now) { gateStats.cacheHits++; return { cached: c.data }; }
-    if (gateInflight[key]) { gateStats.deduped++; return { inflight: gateInflight[key] }; }
+     * 在途请求同理（加入不产生新请求）。
+     * v3.63 opts.queuedOnly：排队出队重检专用——跳过缓存/在途（在途正是
+     * 自己），只重检黑名单与主机暂停。 */
+    if (!(opts && opts.queuedOnly)) {
+      var c = gateCache[key];
+      if (c && c.until > now) { gateStats.cacheHits++; return { cached: c.data }; }
+      if (gateInflight[key]) { gateStats.deduped++; return { inflight: gateInflight[key] }; }
+    }
     var symM2 = String(key).match(/[?&](?:symbol|currency_pair)=([A-Za-z0-9_\-]+)/);
     var coinOf = gateCoinOf(key), userOf = gateUserOf(key);
     var blUntil = Math.max(gateBlacklist[key] || 0, gateBlacklist[gateKeyNoRange(key)] || 0,
@@ -214,8 +227,13 @@
     now = now || Date.now();
     var host = gateHost(url);
     if (status === 429 || status === 418) {
-      var pz = gatePause[host] || { strikes: 0, until: 0 };
-      pz.strikes++;
+      var pz = gatePause[host] || { strikes: 0, until: 0, lastAt: 0 };
+      /* v3.63 strikes 按时间衰减：距上次限流每满 10 分钟减 1 档，
+       * 旧账不永久抬高退避；配合成功只减 1（gateOnSuccess），
+       * 避免成功清零后每次限流永远回到第一档 30 秒。 */
+      if (pz.lastAt && now > pz.lastAt)
+        pz.strikes = Math.max(0, pz.strikes - Math.floor((now - pz.lastAt) / 600000));
+      pz.strikes++; pz.lastAt = now;
       var wait = retryAfterSec ? retryAfterSec * 1000
         : Math.min(600000, 30000 * Math.pow(2, pz.strikes - 1)) + Math.random() * 5000;
       pz.until = now + wait; gatePause[host] = pz; gateStats.rateLimited++;
@@ -268,7 +286,9 @@
   function gateOnSuccess(key, url, data, ttl, now) {
     now = now || Date.now();
     var host = gateHost(url);
-    if (gatePause[host]) gatePause[host].strikes = 0;
+    /* v3.63 429 strikes 成功只衰减 1 档不清零：反复限流的主机退避
+     * 逐档抬高，不因中间一次成功回到第一档；久未限流靠时间衰减归零。 */
+    if (gatePause[host]) gatePause[host].strikes = Math.max(0, (gatePause[host].strikes || 0) - 1);
     if (gateServerPause[host]) gateServerPause[host].strikes = 0; // v3.9 成功清 500 strikes
     if (ttl > 0) gateCache[key] = { data: data, until: now + ttl };
     var keys = Object.keys(gateCache);
@@ -410,6 +430,43 @@
     }, function (e) { clearTimeout(timer); throw e; });
   }
 
+  /* v3.56 全局并发上限:巡检实测1分钟605 fetch,根源多模块轮询叠加无总闸。
+     最多6个在途,其余排队(同请求已在闸门去重,排队不重复发);超时从真正发出起算。 */
+  var GATE_MAX_CONCURRENT = 6, gateRunning = 0, gateQueue = [];
+  /* v3.63 闸门拦截错误统一构造（入口拦截与排队出队重检共用）：
+   * code 可识别（RATE_LIMITED/HOST_PAUSED/BLACKLISTED），带 blocked/until。 */
+  function gateBlockedError(chk, sourceName, queued) {
+    var mins = Math.max(1, Math.round((chk.until - Date.now()) / 60000));
+    var err = makeError(
+      chk.blocked === 'paused' ? (chk.reason === 'server' ? 'HOST_PAUSED' : 'RATE_LIMITED') : 'BLACKLISTED',
+      (sourceName || '数据源') + (chk.blocked === 'paused'
+        ? (chk.reason === 'server'
+          ? '服务器连续返回错误，自动退避暂停约 ' + mins + ' 分钟后重试（期间用其他交易所/缓存补位）'
+          : '已被限流，自动暂停约 ' + mins + ' 分钟后重试（期间用其他交易所/缓存补位）')
+        : '该交易对/参数无效，已暂停请求约 ' + mins + ' 分钟（自动换源补位）'), sourceName,
+      chk.blocked === 'paused' ? (chk.reason === 'server' ? 503 : 429) : 400);
+    err.blocked = chk.blocked; err.until = chk.until;
+    if (chk.reason) err.reason = chk.reason;
+    if (queued) err.queuedBlocked = true; // 排队期间被暂停/黑名单，本地拒绝未发出
+    return err;
+  }
+  /* guard（可选）：出队真正发出前重检，返回 Error 则本地拒绝不发出。
+   * v3.63 排队期间主机可能已被 429 暂停或参数已被黑名单，旧版照样
+   * 发出等于继续轰炸被限流主机（Issue #1 网络噪声）。 */
+  function gateRun(fn, guard) {
+    return new Promise(function (resolve, reject) {
+      function start() {
+        var blockedErr = null;
+        if (guard) { try { blockedErr = guard(); } catch (e) { blockedErr = null; } }
+        if (blockedErr) { reject(blockedErr); pump(); return; }
+        gateRunning++;
+        Promise.resolve().then(fn).then(function (v) { gateRunning--; pump(); resolve(v); },
+          function (e) { gateRunning--; pump(); reject(e); }); }
+      function pump() { while (gateRunning < GATE_MAX_CONCURRENT && gateQueue.length)
+        gateQueue.shift()(); }
+      if (gateRunning < GATE_MAX_CONCURRENT) start(); else gateQueue.push(start);
+    });
+  }
   function fetchJson(url, options, timeoutMs, sourceName) {
     options = options || {};
     var hlBody = hlBodyOfRequest(url, options);
@@ -421,24 +478,16 @@
     var chk = gateCheck(key, url);
     if (chk.cached !== undefined) return Promise.resolve(chk.cached);
     if (chk.inflight) return chk.inflight;
-    if (chk.blocked) {
-      var mins = Math.max(1, Math.round((chk.until - Date.now()) / 60000));
-      var blockedErr = makeError(
-        chk.blocked === 'paused' ? (chk.reason === 'server' ? 'HOST_PAUSED' : 'RATE_LIMITED') : 'BLACKLISTED',
-        (sourceName || '数据源') + (chk.blocked === 'paused'
-          ? (chk.reason === 'server'
-            ? '服务器连续返回错误，自动退避暂停约 ' + mins + ' 分钟后重试（期间用其他交易所/缓存补位）'
-            : '已被限流，自动暂停约 ' + mins + ' 分钟后重试（期间用其他交易所/缓存补位）')
-          : '该交易对/参数无效，已暂停请求约 ' + mins + ' 分钟（自动换源补位）'), sourceName,
-        chk.blocked === 'paused' ? (chk.reason === 'server' ? 503 : 429) : 400);
-      blockedErr.blocked = chk.blocked; blockedErr.until = chk.until;
-      if (chk.reason) blockedErr.reason = chk.reason;
-      return Promise.reject(blockedErr);
-    }
-    var p = fetchJsonRaw(url, options, timeoutMs, sourceName).then(function (data) {
+    if (chk.blocked) return Promise.reject(gateBlockedError(chk, sourceName, false));
+    var p = gateRun(function () { return fetchJsonRaw(url, options, timeoutMs, sourceName); },
+      function () { /* v3.63 出队重检：排队期间被 429 暂停/黑名单则本地拒绝，不发出 */
+        var re = gateCheck(key, url, Date.now(), { queuedOnly: true });
+        return re.blocked ? gateBlockedError(re, sourceName, true) : null;
+      }).then(function (data) {
       gateOnSuccess(key, url, data, ttl); return data;
     }, function (err) {
-      if (err && err.status) gateOnError(key, url, err.status, err.retryAfter);
+      /* 本地拦截错误（blocked）不是服务器新响应，不得再喂 gateOnError 延长暂停 */
+      if (err && err.status && !err.blocked) gateOnError(key, url, err.status, err.retryAfter);
       throw err;
     }).then(function (v) { delete gateInflight[key]; return v; },
       function (e) { delete gateInflight[key]; throw e; });
@@ -1423,6 +1472,20 @@
         return tagArray(cached.rows.slice(-lim), cached.source,
           { symbol: sym, interval: interval, total: cached.rows.length, cached: true });
       }
+      /* v3.56 缓存合并:同币同周期不同limit共享一份缓存,够根数就切片不重发 */
+      if (!opts.force) {
+        var prefix = sym.toUpperCase() + '|' + interval + '|';
+        var ckeys = Object.keys(klineCache);
+        for (var ci = 0; ci < ckeys.length; ci++) {
+          var ck2 = ckeys[ci], cv = klineCache[ck2];
+          if (ck2.indexOf(prefix) === 0 && ck2.slice(-(endKey.length + 1)) === '|' + endKey &&
+              cv && Date.now() - cv.at < 15000 && cv.rows.length >= Math.min(lim, 50)) {
+            gateStats.cacheHits++;
+            return tagArray(cv.rows.slice(-lim), cv.source,
+              { symbol: sym, interval: interval, total: cv.rows.length, cached: true });
+          }
+        }
+      }
       var attempts = klineSourceAttempts(symbol, interval, lim, endTime, opts.source || opts.preferredSource);
       var tried = [], errors = [];
       /* 并行竞速：每轮每交易所取一个尝试错峰加入，首个有数据者胜；
@@ -1436,31 +1499,23 @@
         return [r1, r2].filter(function (r) { return r.length; });
       }
       function raceRound(round) {
+        /* v3.56 单源优先失败再补位:不再六源齐发竞速。
+           首选源先发;失败/无数据立即补下一源;首源1200ms未回才并行补一源,
+           同轮最多2个在途。胜出后未启动的源永不发请求。 */
         return new Promise(function (resolve) {
-          var pending = round.length, done = false;
-          if (!pending) return resolve(null);
-          round.forEach(function (a, ai) {
-            var delay = ai * 350;
+          var idx = 0, running = 0, done = false, settled = 0;
+          if (!round.length) return resolve(null);
+          function finish(win) { if (!done) { done = true; resolve(win); } }
+          function launch() {
+            if (done || idx >= round.length || running >= 2) return;
+            var a = round[idx++];
+            running++; tried.push(a.label);
+            var slowTimer = setTimeout(function () { launch(); }, 1200);
             var start;
-            if (delay) {
-              start = new Promise(function (r) { setTimeout(r, delay); }).then(function () {
-                if (done) return null; // 已有胜出者：备用源不发请求
-                tried.push(a.label);
-                return a.fn();
-              });
-            } else {
-              tried.push(a.label);
-              try { start = a.fn(); } catch (e) { start = Promise.reject(e); }
-            }
-            start.then(function (rows) {
-              if (rows === null) { // 被 done 跳过，未发请求
-                if (--pending === 0 && !done) resolve(null);
-                return;
-              }
+            try { start = a.fn(); } catch (e) { start = Promise.reject(e); }
+            Promise.resolve(start).then(function (rows) {
+              clearTimeout(slowTimer); running--; settled++;
               rows = normCandleRows(rows).slice(-lim);
-              /* v3.32 错周期/稀疏数据不许胜出：间距远大于所选周期
-                 （如30m请求返回日线十几根）或根数太少，视为该源无数据，
-                 继续等其他源补位，不拿错周期算指标/信号。 */
               if (rows.length > 2) {
                 var diffs = [];
                 for (var di = 1; di < rows.length; di++) diffs.push(rows[di].t - rows[di - 1].t);
@@ -1470,16 +1525,20 @@
                   errors.push(a.label + ' 周期不符已跳过'); rows = [];
                 }
               }
-              if (rows.length) recordSourceResult(a.name, true); // v3.9 成功清降权
-              if (rows.length && !done) { done = true; resolve({ attempt: a, rows: rows }); return; }
+              if (rows.length) recordSourceResult(a.name, true);
+              if (rows.length && !done) { finish({ attempt: a, rows: rows }); return; }
               if (!rows.length && !done) errors.push(a.label + ' 无数据');
-              if (--pending === 0 && !done) resolve(null);
+              if (!done) { if (idx < round.length) launch();
+                else if (!running) finish(null); }
             }).catch(function (e) {
-              recordSourceResult(a.name, false, e); // v3.9 连接失败源降权靠后
+              clearTimeout(slowTimer); running--; settled++;
+              recordSourceResult(a.name, false, e);
               if (!done) errors.push(a.label + '：' + ((e && e.message) || e));
-              if (--pending === 0 && !done) resolve(null);
+              if (!done) { if (idx < round.length) launch();
+                else if (!running) finish(null); }
             });
-          });
+          }
+          launch();
         });
       }
       var rounds = roundsOf(attempts);
@@ -1495,7 +1554,7 @@
                 (local.source || '未知') + '），点重试重新获取。', tried: tried });
           }
           return emptyUnavailable(tried.join('/'),
-            sym + ' K线获取失败：已并行尝试 ' + tried.join('、') +
+            sym + ' K线获取失败：已依次尝试 ' + tried.join('、') +
             '，均无数据或请求失败（' + (errors[0] || '无数据') + '）。可能是该币种在这些交易所未上线/已下架，或网络受限，点重试再试。');
         }
         return raceRound(rounds[idx]).then(function (win) {
@@ -1505,7 +1564,7 @@
           var ck = Object.keys(klineCache); /* v3.32 长运行缓存封顶 */
           if (ck.length > 60) ck.slice(0, ck.length - 60).forEach(function (k) { delete klineCache[k]; });
           klineCacheStore(cacheKey, rows, a.label);
-          logRepair(sym + ' K线来源 ' + a.label + '（多源竞速补位）');
+          logRepair(sym + ' K线来源 ' + a.label + '（单源优先补位）');
           return tagArray(rows.slice(), a.label, { symbol: sym, interval: interval,
             total: rows.length, tried: tried,
             note: a.name === 'hyperliquid' ? undefined :
@@ -2228,8 +2287,8 @@
         comp('盘口失衡', fields.orderBookImbalance, fields.orderBookImbalance !== null ? fields.orderBookImbalance * 100 : null, 0.15),
         comp('大单净额比', largeRatio, largeRatio !== null ? largeRatio * 100 : null, 0.15),
         comp('资金费率(反向拥挤)', fields.fundingAnnualizedPct,
-          fields.fundingAnnualizedPct !== null ? -tanhScore(fields.fundingAnnualizedPct, 50) : null, 0.10,
-          '费率极高=多头拥挤，规则上扣分'),
+          fundingFactorScore(fields.fundingAnnualizedPct), 0.10,
+          '扣11%年化中性基准（与smart/analysis一致）；费率极高=多头拥挤，规则上扣分'),
         comp('基差', fields.basisPct, fields.basisPct !== null ? tanhScore(fields.basisPct, 0.3) : null, 0.05),
         comp('恐慌贪婪(反向)', fields.fearGreed,
           fields.fearGreed !== null ? (50 - fields.fearGreed) : null, 0.05, '极度恐慌规则上加分'),
@@ -3008,6 +3067,7 @@
       parseBinanceCandles: parseBinanceCandles, parseGateCandles: parseGateCandles, gateInterval: gateInterval, mexcInterval: mexcInterval, klineSourceAttempts: klineSourceAttempts,
       gateKey: gateKey, gateKeyNoRange: gateKeyNoRange, gateTtl: gateTtl, gateCheck: gateCheck,
       gateOnError: gateOnError, gateOnSuccess: gateOnSuccess, gateStats: gateStats, fetchJson: fetchJson,
+      gateRun: gateRun, gateBlockedError: gateBlockedError,
       gateCoinOf: gateCoinOf, gateCoinKey: gateCoinKey, validateHlBody: validateHlBody, hlPost: hlPost,
       recordSourceResult: recordSourceResult, sourceDemotedUntil: sourceDemotedUntil,
       orderByPenalty: orderByPenalty,
@@ -3016,6 +3076,7 @@
       circuitHealthScore: circuitHealthScore, loadPoolSource: loadPoolSource,
       resetPoolCaches: resetPoolCaches,
       binancePair: binancePair, binanceSpotPair: binanceSpotPair, isThousandKCoin: isThousandKCoin,
-      failoverStopReason: failoverStopReason };
+      failoverStopReason: failoverStopReason, fundingFactorScore: fundingFactorScore,
+      FUNDING_BASELINE_ANNUAL_PCT: FUNDING_BASELINE_ANNUAL_PCT };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

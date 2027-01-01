@@ -298,8 +298,15 @@ return _fillsSlotChain = _fillsSlotChain.then(function () {
 var wait = Math.max(0, _fillsSlotAt + 140 - Date.now());
 return new Promise(function (res) { setTimeout(res, wait); }).then(function () { _fillsSlotAt = Date.now(); });
 }); }
+var _stateSlotAt = 0, _stateSlotChain = Promise.resolve();
+function stateSlot() { /* 阶段1 HL真实仓位扫描匀速槽：clearinghouseState 启动间隔200ms防限流 */
+return _stateSlotChain = _stateSlotChain.then(function () {
+var wait = Math.max(0, _stateSlotAt + 200 - Date.now());
+return new Promise(function (res) { setTimeout(res, wait); }).then(function () { _stateSlotAt = Date.now(); });
+}); }
 function postInfoRaw(body, timeoutMs) {
-var _gate = (body && /^userFills/.test(body.type || '')) ? fillsSlot() : Promise.resolve();
+var _gate = (body && /^userFills/.test(body.type || '')) ? fillsSlot()
+: (body && body.type === 'clearinghouseState') ? stateSlot() : Promise.resolve();
 return _gate.then(function () { return fetchWithTimeout(INFO_URL, {
 method: 'POST', headers: { 'Content-Type': 'application/json'}, body: JSON.stringify(body)
 }, timeoutMs || 20000).then(function (res) {
@@ -816,7 +823,7 @@ return pool;
 */
 function getSmartActivity(opts) {
 opts = opts || {};
-var count = clampInt(opts.addressCount, 60, 1, 100); /* v3.16 地址池扩到60 */
+var count = clampInt(opts.addressCount, 60, 1, 300); /* 阶段1 池目标300+，默认仍60匀速拉取防限流 */
 var limit = clampInt(opts.limit, 2000, 1, 2000);
 var since = num(opts.sinceMs) !== null ? num(opts.sinceMs) : Date.now() - 24 * 3600e3;
 var source = 'Hyperliquid聪明钱成交（地址池+关注列表）';
@@ -1311,7 +1318,7 @@ function getConsensus(symbol, opts) {
 opts = opts || {};
 var _coin = normalizeCoin(symbol);
 /* 缓存键带 sample/includeWatchlist/filterNoise：不同样本量不得互相串缓存 */
-var _ck = _coin? _coin + '|sample=' + clampInt(opts.sample, 60, 1, 100) +
+var _ck = _coin? _coin + '|sample=' + clampInt(opts.sample, 60, 1, 300) +
 '|watch=' + (opts.includeWatchlist !== false? 1: 0) + '|noise=' + (opts.filterNoise? 1: 0): '';
 if (!_ck || opts.positions || opts.addresses) return getConsensusRaw(symbol, opts);
 var _c = _consCache[_ck];
@@ -1335,7 +1342,7 @@ function getConsensusRaw(symbol, opts) {
 opts = opts || {};
 var coin = normalizeCoin(symbol);
 if (!coin) return Promise.resolve(unavailable('币种不能为空', null));
-var sample = clampInt(opts.sample, 60, 1, 100); /* v3.5 样本降频保核心 */
+var sample = clampInt(opts.sample, 60, 1, 300); /* v3.5 样本降频保核心 */
 if (Array.isArray(opts.positions)) {
 var injected = computeConsensus(opts.positions, { symbol: coin, flatCount: opts.flatCount });
 injected.sampleSize = num(opts.sampleSize) !== null ? num(opts.sampleSize) : injected.holders;
@@ -1427,7 +1434,7 @@ opts = opts || {};
 var coin = normalizeCoin(symbol);
 var bucketPct = Math.max(0.1, num(opts.bucketPct) || 1);
 var rangePct = Math.max(bucketPct, num(opts.rangePct) || 30);
-return getConsensus(coin, { sample: clampInt(opts.sample, 50, 1, 100)}).then(function (cons) {
+return getConsensus(coin, { sample: clampInt(opts.sample, 50, 1, 300)}).then(function (cons) {
 if (cons.error) {
 return unavailable(cons.message || '清算热力暂不可用', 'Hyperliquid',
 { symbol: coin, estimate: true, buckets: []});
@@ -1480,6 +1487,171 @@ source: 'Hyperliquid聪明钱持仓（估算）', updatedAt: Date.now()
 return unavailable(e.message || '清算热力暂不可用', 'Hyperliquid',
 { symbol: coin, estimate: true, buckets: []});
 });
+}
+
+/* ---------------- 阶段1 数据真实化：300+分级池 + HL真实清算 ----------------
+* 池机制：排行榜真实字段分级 S/A/B/C（data-truth.js），有效=S/A/B，
+* 目标300+；无真实源时池为空如实标，关注地址只作种子C级不编造盈亏。
+* 真实清算：对池内地址轮转分批匀速拉 clearinghouseState（200ms槽），
+* 一次扫描覆盖全部币种，按币聚合真实清算价带；缓存5分钟，失败降级
+* 旧缓存（标stale）或估算（estimateOnly），覆盖只HL一所样本。 */
+function dataTruth() {
+if (global.CRDataTruth) return global.CRDataTruth;
+if (typeof require === 'function') {
+try { return require('./data-truth.js'); } catch (e) { return null; }
+}
+return null;
+}
+var _hlRealCache = null, _hlRealInflight = null, _hlScanCursor = 0;
+var HL_REAL_CACHE_MS = 5 * 60e3;
+function poolFromRows(rows, opts) {
+var DT = dataTruth();
+if (!DT) return null;
+var list = (Array.isArray(rows) ? rows : []).slice();
+if (opts.includeWatchlist !== false) {
+var seen = {};
+list.forEach(function (r) { var a = r && normalizeAddress(r.address); if (a) seen[a] = 1; });
+watchlistList().forEach(function (e) {
+if (!seen[e.address]) list.push({ address: e.address, seed: true });
+});
+}
+return DT.gradePool(list, { target: clampInt(opts.target, 300, 1, 1000),
+updatedAt: opts.updatedAt, source: opts.source || 'Hyperliquid排行榜' });
+}
+function getSmartPoolReport(opts) {
+opts = opts || {};
+var DT = dataTruth();
+if (!DT) return Promise.resolve(unavailable('数据真实化模块未加载，池报表未知', null));
+var rowsP = Array.isArray(opts.rows)
+? Promise.resolve({ rows: opts.rows, ts: opts.updatedAt || Date.now() })
+: loadLeaderboard(!!opts.force);
+return rowsP.then(function (cache) {
+var pool = poolFromRows(cache.rows, Object.assign({}, opts, { updatedAt: cache.ts }));
+var triggers = (_hlRealCache && _hlRealCache.data && _hlRealCache.data.triggers) || [];
+var report = DT.poolReport(pool, { triggers: triggers, now: Date.now() });
+report.pool = pool;
+report.scan = _hlRealCache ? { at: _hlRealCache.at,
+scannedAddresses: _hlRealCache.data.scannedAddresses,
+coveredCoins: _hlRealCache.data.coveredCoins,
+stale: Date.now() - _hlRealCache.at >= HL_REAL_CACHE_MS } : null;
+return report;
+}).catch(function (e) {
+return unavailable(e.message || '聪明钱池报表暂不可用', 'Hyperliquid排行榜',
+{ effective: 0, target: clampInt(opts.target, 300, 1, 1000) });
+});
+}
+function getHLRealCached() {
+if (!_hlRealCache) return null;
+var d = _hlRealCache.data;
+return { data: d, at: _hlRealCache.at,
+stale: Date.now() - _hlRealCache.at >= HL_REAL_CACHE_MS };
+}
+function getHLRealLiquidation(opts) {
+opts = opts || {};
+var DT = dataTruth();
+if (!DT) return Promise.resolve(unavailable('数据真实化模块未加载，真实清算未知', 'Hyperliquid',
+{ estimateOnly: true, degraded: true }));
+if (!opts.force && !opts.rows && !opts.addresses && _hlRealCache &&
+Date.now() - _hlRealCache.at < HL_REAL_CACHE_MS) {
+return Promise.resolve(_hlRealCache.data);
+}
+if (_hlRealInflight && !opts.rows && !opts.addresses) return _hlRealInflight;
+var scanBatch = clampInt(opts.scanBatch, 72, 1, 300);
+var work = (Array.isArray(opts.rows) || Array.isArray(opts.addresses)
+? Promise.resolve({ rows: opts.rows || [], ts: opts.updatedAt || Date.now() })
+: loadLeaderboard(false)).then(function (cache) {
+var pool = Array.isArray(opts.addresses) && opts.addresses.length
+? null : poolFromRows(cache.rows, Object.assign({}, opts, { updatedAt: cache.ts }));
+var selected = pool ? pool.rows : [];
+var addrs, gradesByAddress = {};
+if (Array.isArray(opts.addresses) && opts.addresses.length) {
+addrs = opts.addresses.map(normalizeAddress).filter(Boolean).slice(0, scanBatch);
+} else {
+selected.forEach(function (r) { gradesByAddress[r.address] = r.grade; });
+/* 分层抽样：跨S/A/B均匀取样（只扫头部S大户全仓清算极远、覆盖失真），
+   偏移轮转使连续扫描覆盖全池 */
+var batch = [], seenIdx = {};
+var start = selected.length ? _hlScanCursor % selected.length : 0;
+for (var i = 0; i < Math.min(scanBatch, selected.length); i++) {
+var idx = (start + Math.floor(i * selected.length / Math.min(scanBatch, selected.length))) % selected.length;
+if (seenIdx[idx]) continue;
+seenIdx[idx] = 1; batch.push(selected[idx]);
+}
+_hlScanCursor = selected.length ? (start + batch.length) % selected.length : 0;
+addrs = batch.map(function (r) { return r.address; });
+}
+if (!addrs.length) throw new Error('聪明钱有效池为空，真实清算无样本（不编造地址）');
+return Promise.all([
+mapLimit(addrs, 4, function (addr) {
+return fetchState(addr).then(function (state) { return { address: addr, state: state }; });
+}),
+opts.markMap ? Promise.resolve(opts.markMap) : fetchMarkPrices()
+]).then(function (res) {
+var results = res[0], markMap = res[1] || {};
+var positions = [], errors = [], okCount = 0;
+results.forEach(function (r, i) {
+if (!r.ok) { errors.push({ address: addrs[i],
+message: (r.error && r.error.message) || '请求失败' }); return; }
+okCount++;
+parsePositions(r.value.state, markMap).forEach(function (p) {
+positions.push(Object.assign({}, p, { address: r.value.address,
+grade: gradesByAddress[r.value.address] || null }));
+});
+});
+if (!okCount) throw new Error('HL真实仓位全部拉取失败（' + errors.length + '个地址）');
+var byCoin = {}, coinsSeen = {};
+positions.forEach(function (p) { coinsSeen[p.coin] = 1; });
+Object.keys(coinsSeen).forEach(function (coin) {
+byCoin[coin] = DT.aggregateRealLiquidation(positions, num(markMap[coin]), {
+coin: coin, sampledAddresses: addrs.length, okAddresses: okCount,
+updatedAt: Date.now() });
+});
+var covered = Object.keys(byCoin).filter(function (c) { return byCoin[c].available; });
+var nearCovered = covered.filter(function (c) { return byCoin[c].nearPositions > 0; });
+var triggers = DT.consensusTriggers(positions, { minHolders: 5,
+gradesByAddress: gradesByAddress });
+var out = {
+kind: 'real-hl', label: '真实(HL)', estimateOnly: false,
+byCoin: byCoin, positions: positions, triggers: triggers,
+coveredCoins: covered.length, coveredCoinList: covered.sort(),
+nearCoveredCoins: nearCovered.length,
+coinsWithLiqPx: Object.keys(byCoin).filter(function (c) { return byCoin[c].withLiqPx > 0; }).length,
+coinsWithPositions: Object.keys(coinsSeen).length,
+scannedAddresses: addrs.length, okAddresses: okCount, errors: errors,
+poolEffective: pool ? pool.effective : null,
+poolTarget: pool ? pool.target : null,
+poolSelected: pool ? pool.selected : null,
+scanCoveragePct: addrs.length ? okCount / addrs.length : null,
+poolScanCoveragePct: pool && pool.selected ? okCount / pool.selected : null,
+source: 'Hyperliquid真实仓位（clearinghouseState样本）',
+scope: '仅Hyperliquid一所·样本地址真实仓位清算价，非全市场',
+updatedAt: Date.now(), stale: false,
+note: '真实(HL)覆盖' + covered.length + '个币（30%内近距' + nearCovered.length + '个，样本' + okCount + '/' +
+addrs.length + '地址拉取成功，有效池' + (pool ? pool.effective : '未知') +
+'个轮转分批扫描）；估算带与真实带分开标注'
+};
+_hlRealCache = { at: Date.now(), data: out };
+return out;
+});
+}).catch(function (e) {
+if (_hlRealCache) {
+var stale = Object.assign({}, _hlRealCache.data);
+stale.stale = true; stale.degraded = true;
+stale.note = 'HL真实仓位刷新失败，显示上次成功数据（缓存降级）：' +
+(e.message || '未知错误') + '；覆盖只HL一所样本';
+return stale;
+}
+return unavailable(e.message || 'HL真实清算暂不可用', 'Hyperliquid',
+{ estimateOnly: true, degraded: true, coveredCoins: 0,
+scope: '仅Hyperliquid一所·样本地址真实仓位清算价，非全市场',
+note: '真实(HL)拉取失败，降级估算带（估算非真实爆仓）' });
+});
+if (!opts.rows && !opts.addresses) {
+_hlRealInflight = work.then(function (v) { _hlRealInflight = null; return v; },
+function (e) { _hlRealInflight = null; throw e; });
+return _hlRealInflight;
+}
+return work;
 }
 
 /* ---------------- 关注列表（不限数量，持久化+导入导出） ---------------- */
@@ -1737,7 +1909,7 @@ if (!api) return Promise.resolve(noDataAPI());
 var coin = normalizeCoin(symbol) || 'BTC';
 var since24h = Date.now() - 86400e3;
 return Promise.all([
-attempt(getConsensus(coin, { sample: clampInt(opts.sample, 60, 1, 100)})),
+attempt(getConsensus(coin, { sample: clampInt(opts.sample, 60, 1, 300)})),
 attempt(getWhaleMarkers(coin, 500, { sinceMs: since24h, addressCount: 20})),
 attempt(api.getSignalInputs(coin, {})),
 attempt(api.getKlines(coin, '1h', 120))
@@ -1997,16 +2169,59 @@ var KNOWN_SYMBOLS = ['BTC', 'ETH', 'SOL', 'HYPE', 'DOGE', 'XRP', 'BNB', 'SUI', '
 'WIF', 'ARB', 'OP', 'INJ', 'LINK', 'AVAX', 'NEAR', 'APT', 'TON', 'ADA', 'LTC', 'BCH',
 'DOT', 'UNI', 'ATOM', 'FIL', 'ENA', 'TAO', 'BONK', 'SHIB', 'FLOKI', 'TRX', 'ETC'];
 var SYMBOL_ZH = { '比特币': 'BTC', '以太坊': 'ETH', '狗狗币': 'DOGE', '索拉纳': 'SOL', '瑞波': 'XRP'};
+/* v3.59 别名表（中英全称）：长别名优先防「比特币现金」被「比特币」截胡、
+   「以太坊经典」被「以太坊」截胡；英文全称防 bitcoin 被当代码 BITCOIN。 */
+var SYMBOL_ALIASES = [
+['比特币现金', 'BCH'], ['以太坊经典', 'ETC'], ['比特币', 'BTC'], ['以太坊', 'ETH'],
+['狗狗币', 'DOGE'], ['索拉纳', 'SOL'], ['瑞波币', 'XRP'], ['瑞波', 'XRP'],
+['币安币', 'BNB'], ['莱特币', 'LTC'], ['柴犬币', 'SHIB'], ['艾达币', 'ADA'],
+['波卡', 'DOT'], ['波场', 'TRX'], ['雪崩', 'AVAX'], ['链克', 'LINK'],
+['电报币', 'TON'], ['佩佩', 'PEPE'],
+['bitcoin cash', 'BCH'], ['bitcoincash', 'BCH'], ['ethereum classic', 'ETC'],
+['bitcoin', 'BTC'], ['ethereum', 'ETH'], ['dogecoin', 'DOGE'], ['solana', 'SOL'],
+['ripple', 'XRP'], ['binance coin', 'BNB'], ['binance', 'BNB'], ['litecoin', 'LTC'],
+['cardano', 'ADA'], ['polkadot', 'DOT'], ['avalanche', 'AVAX'], ['chainlink', 'LINK'],
+['uniswap', 'UNI'], ['cosmos', 'ATOM'], ['arbitrum', 'ARB'], ['optimism', 'OP'],
+['tron', 'TRX'], ['telegram', 'TON'], ['hyperliquid', 'HYPE'],
+['shiba inu', 'SHIB'], ['shibainu', 'SHIB'], ['dogwifhat', 'WIF'],
+['near protocol', 'NEAR']
+];
 function parseSymbol(text, context) {
 var t = String(text || '');
-for (var zh in SYMBOL_ZH) if (t.indexOf(zh)!== -1) return SYMBOL_ZH[zh];
-var upper = t.toUpperCase();
-for (var i = 0; i < KNOWN_SYMBOLS.length; i++) {
-var re = new RegExp('(^|[^A-Z])' + KNOWN_SYMBOLS[i] + '([^A-Z]|$)');
-if (re.test(upper)) return KNOWN_SYMBOLS[i];
+var lower = t.toLowerCase(), upper = t.toUpperCase();
+/* 位置优先：多币取出现最早者（不按表顺序）；同位置长别名/长代码优先 */
+var best = null;
+function consider(index, len, symbol) {
+if (index < 0) return;
+if (!best || index < best.index || (index === best.index && len > best.len))
+best = { index: index, len: len, symbol: symbol };
 }
-var m = upper.match(/\b([A-Z]{2,10})(USDT)?\b/);
-if (m && ['AI', 'API', 'OK'].indexOf(m[1]) === -1) return m[1];
+SYMBOL_ALIASES.forEach(function (pair) {
+var alias = pair[0], from = 0, idx;
+while ((idx = lower.indexOf(alias, from)) !== -1) {
+var before = idx > 0 ? lower[idx - 1] : '', after = lower[idx + alias.length] || '';
+var isAscii = /^[\x00-\x7f]+$/.test(alias);
+if (!isAscii || (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after))) {
+consider(idx, alias.length, pair[1]); break;
+}
+from = idx + 1;
+}
+});
+KNOWN_SYMBOLS.forEach(function (sym) {
+var re = new RegExp('(^|[^A-Z])(' + sym + ')(?:USDT|USDC|PERP)?([^A-Z]|$)');
+var m = re.exec(upper);
+if (!m) return;
+var start = m.index + m[1].length;
+/* 保留数字前缀：1000PEPE 不剥成 PEPE（千倍币报价口径不同） */
+var digitPrefix = (upper.slice(0, start).match(/(\d+)$/) || [])[1] || '';
+consider(start - digitPrefix.length, digitPrefix.length + sym.length, digitPrefix + sym);
+});
+if (best) return best.symbol;
+var gm = upper.match(/\b(\d*[A-Z]{2,15})\b/);
+if (gm) {
+var code = gm[1].replace(/(USDT|USDC|PERP)$/, '');
+if (code.length >= 2 && ['AI', 'API', 'OK'].indexOf(code) === -1) return code;
+}
 return (context && context.symbol)? normalizeCoin(context.symbol): 'BTC';
 }
 function parseInterval(text) {
@@ -3605,6 +3820,9 @@ getAddressProfile: getAddressProfile,
 getWhaleMarkers: getWhaleMarkers,
 getConsensus: getConsensus,
 getLiquidationHeatmap: getLiquidationHeatmap,
+getSmartPoolReport: getSmartPoolReport,
+getHLRealLiquidation: getHLRealLiquidation,
+getHLRealCached: getHLRealCached,
 classifyAddress: classifyAddress,
 watchlist: { list: watchlistList, add: watchlistAdd, remove: watchlistRemove},
 checkAlerts: checkAlerts,

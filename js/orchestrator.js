@@ -5,7 +5,7 @@
  * （刷新/渲染/提醒/模拟风控提示），不自动真实下单、不改真实交易参数。 */
 (function (root) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
   function num(x) { var n = Number(x); return isFinite(n) ? n : null; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function withTimeout(promise, ms, label) {
@@ -28,10 +28,16 @@
     var started = Date.now();
     return Promise.all((tasks || []).map(function (t) {
       var t0 = Date.now();
-      return withTimeout(t.run(), t.timeoutMs || 15000, t.label).then(function (r) {
-        var base = { id: t.id, label: t.label, ms: Date.now() - t0,
-          ok: !!(r.ok && r.value && r.value.ok !== false) };
-        if (r.ok && r.value) Object.assign(base, r.value);
+      /* v3.62 同步抛错也要隔离：旧版 t.run() 在 withTimeout 外求值，
+         一条车道同步 throw 拖垮全部 Promise.all。 */
+      var p;
+      try { p = t.run(); } catch (e) { p = Promise.reject(e); }
+      return withTimeout(p, t.timeoutMs || 15000, t.label).then(function (r) {
+        var base = { ok: !!(r.ok && r.value && r.value.ok !== false) };
+        if (r.ok && r.value && typeof r.value === 'object') Object.assign(base, r.value);
+        /* 车道返回值不得覆盖调度元数据 id/label/ms（ok 按返回值判定） */
+        base.id = t.id; base.label = t.label; base.ms = Date.now() - t0;
+        base.ok = !!(r.ok && r.value && r.value.ok !== false);
         if (!r.ok) { base.status = r.timeout ? 'timeout' : 'error'; base.summary = r.error; }
         if (!base.status) base.status = base.ok ? 'done' : 'unavailable';
         if (!base.summary) base.summary = base.ok ? '完成' : '暂不可用';
@@ -45,9 +51,33 @@
   /* 证据融合：vote -1空..+1多，weight 权重，risk 0..100。
    * 冲突大/覆盖低/风险过高 -> 弃权，不粉饰。 */
   function fuseEvidence(lanes) {
-    var votes = (lanes || []).filter(function (x) {
+    var rawVotes = (lanes || []).filter(function (x) {
       return x && x.ok && num(x.vote) != null && num(x.weight) > 0; });
+    /* v3.56 同族去重：趋势族(LightGBM/Kronos代理)与持仓族(因子/聪明钱)
+       同源证据只计一族，族权重取最大值、vote按权重平均，防重复计票。 */
+    var famMap = {};
+    rawVotes.forEach(function (x) {
+      var k = x.family || x.id || 'other';
+      if (!famMap[k]) famMap[k] = { voteW: 0, w: 0, maxW: 0 };
+      famMap[k].voteW += clamp(x.vote, -1, 1) * x.weight;
+      famMap[k].w += x.weight;
+      famMap[k].maxW = Math.max(famMap[k].maxW, x.weight);
+    });
+    var votes = Object.keys(famMap).map(function (k) {
+      return { family: k, vote: famMap[k].voteW / famMap[k].w, weight: famMap[k].maxW };
+    });
     var totalW = votes.reduce(function (s, x) { return s + x.weight; }, 0);
+    /* v3.62 覆盖率分母按实际车道族最大权重总和算（全齐=100%），不再用
+       写死 6.5：分母含带 weight 的失败车道（失败车道若带 family/weight
+       会拉低覆盖；app 失败车道目前不带 weight，则按实际到场车道族算）。 */
+    var denomFam = {};
+    (lanes || []).forEach(function (x) {
+      if (x && num(x.weight) > 0) {
+        var k = x.family || x.id || 'other';
+        denomFam[k] = Math.max(denomFam[k] || 0, x.weight);
+      }
+    });
+    var denomW = Object.keys(denomFam).reduce(function (s, k) { return s + denomFam[k]; }, 0);
     var score = totalW ? votes.reduce(function (s, x) {
       return s + clamp(x.vote, -1, 1) * x.weight; }, 0) / totalW : 0;
     var posW = votes.filter(function (x) { return x.vote > 0.08; })
@@ -55,13 +85,16 @@
     var negW = votes.filter(function (x) { return x.vote < -0.08; })
       .reduce(function (s, x) { return s + x.weight; }, 0);
     var conflict = (posW && negW) ? Math.min(posW, negW) / Math.max(posW, negW) : 0;
-    var risks = (lanes || []).map(function (x) { return num(x && x.risk); })
+    /* risk 否决只算 ok 车道：失败/超时车道残留的 risk 不得否决结论 */
+    var risks = (lanes || []).filter(function (x) { return x && x.ok; })
+      .map(function (x) { return num(x.risk); })
       .filter(function (x) { return x != null; });
     var risk = risks.length ? Math.max.apply(null, risks) : null;
-    var coverage = clamp(totalW / 10, 0, 1);
+    var coverage = denomW > 0 ? clamp(totalW / denomW, 0, 1) : 0;
     score = score * (0.3 + 0.7 * coverage); /* 覆盖低时证据分收缩，单车道不冒充强结论 */
     var decision = '弃权', why = [];
     if (!votes.length) why.push('无可用方向证据');
+    else if (votes.length < 2) why.push('只有一族证据（' + votes[0].family + '），单族不下偏多/偏空结论，弃权等第二族确认');
     else if (coverage < 0.35) why.push('证据覆盖不足');
     else if (conflict >= 0.55) why.push('多空证据冲突过大');
     else if (risk != null && risk >= 85) why.push('风险过高，风控否决');

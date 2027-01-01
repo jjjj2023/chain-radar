@@ -42,5 +42,5 @@
   "scripts": {
     "dist": "electron-builder --win portable --x64"
   },
-  "version": "3.60.0"
+  "version": "3.63.0"
 }

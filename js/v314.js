@@ -153,7 +153,30 @@
     if (rate >= 0.3) return { factor: 1.25, label: '误报率 ' + Math.round(rate*100) + '%，同类提醒门槛×1.25' };
     return { factor: 1, label: '误报率低，门槛不变' };
   }
+  /* v3.63 RSS/公告源退避（Issue #1）：成功间隔 15 分钟；429/403 按源退避
+   * 30~60 分钟（读 Retry-After，夹在 30~60 分钟内），退避期零请求；
+   * 单请求 8 秒 AbortController 超时 + inflight 合并（浏览器侧 refreshListings）。 */
+  var NEWS_OK_INTERVAL_MS = 15 * 60000, NEWS_TIMEOUT_MS = 8000;
+  var NEWS_BACKOFF_MIN_MS = 30 * 60000, NEWS_BACKOFF_MAX_MS = 60 * 60000;
+  function parseRetryAfter(val, now) {
+    if (val == null || val === '') return null;
+    var sec = Number(val);
+    if (isFinite(sec) && sec >= 0) return sec;
+    var t = Date.parse(String(val));
+    if (isFinite(t)) return Math.max(0, Math.round((t - (now || Date.now())) / 1000));
+    return null;
+  }
+  /* status 429/403 → 退避毫秒：有 Retry-After 按其值夹 30~60 分钟；
+   * 无则首犯 30 分钟、连犯（fails>=2）60 分钟。其他状态返回 0。 */
+  function newsBackoffMs(status, retryAfterSec, fails) {
+    if (status !== 429 && status !== 403) return 0;
+    if (retryAfterSec != null && isFinite(retryAfterSec))
+      return Math.min(NEWS_BACKOFF_MAX_MS, Math.max(NEWS_BACKOFF_MIN_MS, retryAfterSec * 1000));
+    return (fails || 1) >= 2 ? NEWS_BACKOFF_MAX_MS : NEWS_BACKOFF_MIN_MS;
+  }
   var api = { alertGrade: alertGrade, falsePositiveAdjust: falsePositiveAdjust, SOURCE_CRED: SOURCE_CRED, credibility: credibility, dedupeNews: dedupeNews,
+    parseRetryAfter: parseRetryAfter, newsBackoffMs: newsBackoffMs,
+    NEWS_OK_INTERVAL_MS: NEWS_OK_INTERVAL_MS, NEWS_TIMEOUT_MS: NEWS_TIMEOUT_MS,
     parseRss: parseRss, directionTag: directionTag, parseListingEvents: parseListingEvents, parseDexScreener: parseDexScreener, parseGecko: parseGecko, dexVerdict: dexVerdict,
     freshnessLabel: freshnessLabel, resonanceGate: resonanceGate, confidenceGate: confidenceGate,
     NAV_PLAN: NAV_PLAN, RECOMMENDED_PATH: RECOMMENDED_PATH };
@@ -216,9 +239,42 @@
   }
   api.renderDexCard = renderDexCard;
   var listingCache = { ts: 0, items: [] };
+  /* v3.63 按源状态：until=退避到期时刻（期内零请求、返回该源缓存条目），
+   * fails=连犯计数，inflight=在途 Promise（合并并发刷新）。 */
+  var newsState = {}, listingInflight = null;
+  function fetchNewsSource(key, url, parseFn) {
+    var st = newsState[key] || (newsState[key] = { until: 0, fails: 0, items: [], inflight: null });
+    if (Date.now() < st.until) return Promise.resolve(st.items); // 退避期不重复请求
+    if (st.inflight) return st.inflight;
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl && setTimeout(function () { ctrl.abort(); }, NEWS_TIMEOUT_MS);
+    st.inflight = fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function (r) {
+      if (!r.ok) { /* v3.63 查 r.ok：429/403 按源退避 30~60 分钟，读 Retry-After */
+        var ra = null;
+        try { ra = parseRetryAfter(r.headers && r.headers.get && r.headers.get('retry-after')); } catch (e) {}
+        st.fails++;
+        var wait = newsBackoffMs(r.status, ra, st.fails);
+        st.until = Date.now() + (wait || NEWS_OK_INTERVAL_MS); // 其他 HTTP 错误也歇 15 分钟防刷
+        return st.items;
+      }
+      return r.text().then(function (txt) {
+        st.fails = 0; st.until = 0;
+        try { st.items = parseFn(txt) || []; } catch (e) { /* 解析失败保留旧条目 */ }
+        return st.items;
+      });
+    }).catch(function () { /* 超时/网络失败：保留旧条目，歇一个成功间隔再试 */
+      st.until = Date.now() + NEWS_OK_INTERVAL_MS;
+      return st.items;
+    }).then(function (items) {
+      if (timer) clearTimeout(timer);
+      st.inflight = null;
+      return items;
+    });
+    return st.inflight;
+  }
   api.listingHTML = function () {
     if (!listingCache.items.length) return '';
-    return '<div class="pane-card"><h3>一手消息 · 多渠道公开聚合（公告/快讯/链上） <span class="ver-badge">v3.15</span></h3>' +
+    return '<div class="pane-card"><h3>一手消息 · 多渠道公开聚合（公告/快讯/链上） <span class="ver-badge">v3.63</span></h3>' +
       listingCache.items.map(function (n) {
         var d = n.time ? new Date(n.time) : null;
         var ts = d ? (String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')) : '--';
@@ -230,25 +286,31 @@
       }).join('') + '</div>';
   };
   api.refreshListings = function () {
-    if (Date.now() - listingCache.ts < 300000 && listingCache.items.length) return Promise.resolve(listingCache.items);
-    var rss = [['https://www.coindesk.com/arc/outboundfeeds/rss/', 'CoinDesk'],
-      ['https://cointelegraph.com/rss', 'Cointelegraph']].map(function (pair) {
-      return fetch(pair[0]).then(function (r) { return r.text(); })
-        .then(function (x) { return parseRss(x, pair[1], 8); }).catch(function () { return []; });
-    });
-    return Promise.all([fetch('https://cryptolisting.ws/data/recent-announcements.json')
-      .then(function (r) { return r.json(); })
-      .then(function (j) { return parseListingEvents(j, 20); }).catch(function () { return []; })
-    ].concat(rss))
+    /* v3.63 成功间隔放宽到 15 分钟；并发刷新合并为同一个在途 Promise */
+    if (listingInflight) return listingInflight;
+    if (Date.now() - listingCache.ts < NEWS_OK_INTERVAL_MS && listingCache.items.length)
+      return Promise.resolve(listingCache.items);
+    var jobs = [
+      fetchNewsSource('cryptolisting', 'https://cryptolisting.ws/data/recent-announcements.json',
+        function (txt) { return parseListingEvents(JSON.parse(txt), 20); }),
+      fetchNewsSource('CoinDesk', 'https://www.coindesk.com/arc/outboundfeeds/rss/',
+        function (txt) { return parseRss(txt, 'CoinDesk', 8); }),
+      fetchNewsSource('Cointelegraph', 'https://cointelegraph.com/rss',
+        function (txt) { return parseRss(txt, 'Cointelegraph', 8); })
+    ];
+    listingInflight = Promise.all(jobs)
       .then(function (parts) { listingCache = { ts: Date.now(),
         items: dedupeNews([].concat.apply([], parts)).slice(0, 30) };
+        listingInflight = null;
         if (typeof renderNews === 'function') renderNews();
         return listingCache.items; })
-      .catch(function () { return listingCache.items; });
+      .catch(function () { listingInflight = null; return listingCache.items; });
+    return listingInflight;
   };
+  api._newsState = newsState; // 自查/测试可见退避状态
   document.addEventListener('DOMContentLoaded', function () {
     setTimeout(renderDexCard, 2500); setTimeout(function () { api.refreshListings(); }, 3500);
-    setInterval(function () { api.refreshListings(); }, 300000);
+    setInterval(function () { api.refreshListings(); }, NEWS_OK_INTERVAL_MS); /* v3.63 15 分钟 */
     setInterval(function () {
       if (document.body.dataset.mtab === 'market' || window.innerWidth > 768) renderDexCard();
     }, 60000);

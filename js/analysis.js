@@ -5,7 +5,7 @@
  */
 (function (global) {
   'use strict';
-  var VERSION = '3.54';
+  var VERSION = '3.63';
   var BUG_KEY = 'chainradar.bugs.v1';
   var MAX_GROUPS = 120; /* v3.51 */          // 去重后的问题组上限，防爆
   var MAX_MSG = 500, MAX_STACK = 1200;
@@ -67,6 +67,33 @@
     if (kind === 'manual') return '重要';
     return '一般';
   }
+  /* v3.63 日志层豁免预期补位失败（Issue #1）：MEXC klines / Gate candlesticks
+   * 对无此交易对返回 HTTP 400，与 Binance -1121 同等——闸门已黑名单换源补位，
+   * 不计 Bug。只豁免这两个端点的 400，其他 400 照常记录。 */
+  function isExpectedPairMiss(url, status) {
+    if (Number(status) !== 400) return false;
+    var u = String(url || '');
+    return (/mexc\.com/i.test(u) && /\/klines(\?|$|\/)/.test(u)) ||
+      (/gateio\.ws|gate\.io/i.test(u) && /candlesticks/.test(u));
+  }
+  /* v3.63 外部 AI HTTP 402（余额/额度不足）：多服务商/多端点合并只记一组，
+   * 不按主机刷屏。识别：已知 AI 服务商主机，或 OpenAI 兼容的
+   * chat/completions、/models 路径；非 AI 的 402 照常记录。 */
+  var AI_402_MSG = '接口失败 HTTP 402：外部AI服务余额/额度不足（合并只记一组）';
+  function isExternalAi402(url, status) {
+    if (Number(status) !== 402) return false;
+    var u = String(url || '');
+    if (/\/chat\/completions|\/v1\/models(\?|$|\/)/.test(u)) return true;
+    if (/api\.deepseek\.com|api\.openai\.com|dashscope\.aliyuncs\.com|api\.moonshot\.cn|open\.bigmodel\.cn|api\.siliconflow\.cn/i.test(u)) return true;
+    try { /* 自定义服务商：与预置地址同主机也算（AI_PROVIDERS 后文赋值，调用时已就绪） */
+      if (typeof AI_PROVIDERS !== 'undefined' && AI_PROVIDERS)
+        for (var i = 0; i < AI_PROVIDERS.length; i++) {
+          var base = AI_PROVIDERS[i] && AI_PROVIDERS[i].url;
+          if (base && u.indexOf(base.replace(/^https?:\/\//, '')) >= 0) return true;
+        }
+    } catch (e) {}
+    return false;
+  }
   var CAUSES = {
     '网络': '接口不可达、地区限制、网络抖动或 WebSocket 被断开后重连失败。',
     '数据': '行情接口返回字段变化、空数据或解析时未做空值保护。',
@@ -82,11 +109,15 @@
     '图表': '切换周期或布局触发重绘；关掉部分指标/标记上限调小。',
     '聪明钱': '稍等缓存刷新；标记上限调小，只看大额/只关注。',
     '交易': '先一键全停，检查模拟参数；真实模式不要继续，回到模拟/测试网。',
-    '界面': '收起底部面板、减少多图布局；搜索先等拼音候选上屏再回车；安卓关掉其他占内存应用后重开。',
+    '界面': '减少多图布局、切到单图；搜索先等拼音候选上屏再回车；安卓关掉其他占内存应用后重开。',
     '其他': '重启应用后观察是否复现；复现时手动标记问题并导出报告。'
   };
   function fingerprint(kind, module, msg) {
+    /* v3.56 网络错误去重:抹掉币种/交易对参数,同主机同类错误只记一组 */
     return kind + '|' + module + '|' + String(msg).toLowerCase()
+      .replace(/([?&](?:symbol|currency_pair|coin)=)[a-z0-9_\-]+/g, '$1*')
+      .replace(/\b[a-z]{2,12}usdt\b/g, '*usdt')
+      .replace(/"coin"\s*:\s*"[^"]+"/g, '"coin":"*"')
       .replace(/0x[0-9a-f…]+/g, '0x').replace(/\d+(\.\d+)?/g, '#').replace(/\s+/g, ' ').slice(0, 180);
   }
 
@@ -130,13 +161,26 @@
         storage.setItem(BUG_KEY, '[]'); } catch (e) {}
     }
     try { storage.setItem(BUG_KEY + '.version', VERSION); } catch (e) {}
-    var listeners = [];
-    function persist() { try { storage.setItem(BUG_KEY, JSON.stringify(groups.slice(0, maxGroups))); } catch (e) {} }
+    var listeners = [], lastPersistAt = 0, persistTimer = null;
+    function persist() { lastPersistAt = Date.now();
+      try { storage.setItem(BUG_KEY, JSON.stringify(groups.slice(0, maxGroups))); } catch (e) {} }
+    function persistThrottled() { /* v3.56 高频网络错误限频落盘:最多2秒一次,尾随补写不丢计数 */
+      var now = Date.now();
+      if (now - lastPersistAt >= 2000) { persist(); return; }
+      if (!persistTimer && typeof setTimeout === 'function')
+        persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 2100);
+    }
     function notify() { listeners.forEach(function (f) { try { f(); } catch (e) {} }); }
     function record(input) {
       input = input || {};
       var msg = sanitize(input.message || input.msg || '未知错误').slice(0, MAX_MSG);
       if (!msg) return null;
+      /* v3.63 日志层豁免/合并（任何入口都生效）：MEXC klines、Gate
+       * candlesticks 的 HTTP 400 是无此交易对预期补位，不记 Bug；
+       * 外部 AI HTTP 402 归一成一条消息，多主机只记一组。 */
+      var httpSt = (msg.match(/HTTP (\d{3})/) || [])[1];
+      if (httpSt && isExpectedPairMiss(msg, httpSt)) return null;
+      if (httpSt && isExternalAi402(msg, httpSt)) msg = AI_402_MSG;
       /* 忽略无信息量的跨域脚本错误，避免刷屏误报 */
       if (/^script error\.?$/i.test(msg)) msg = '跨域脚本错误（浏览器未提供详情）';
       var kind = input.kind || 'js-error';
@@ -160,7 +204,10 @@
       }
       groups.sort(function (a, b) { return b.lastAt - a.lastAt; });
       if (groups.length > maxGroups) groups = groups.slice(0, maxGroups);
-      persist(); notify();
+      /* v3.56 同组高频重复(网络错误)限频:60秒内只计数,落盘/通知降频 */
+      var hot = g.count > 1 && at - (g._notifyAt || 0) < 60000 && g.count % 50 !== 0;
+      persistThrottled();
+      if (!hot) { g._notifyAt = at; notify(); }
       return g;
     }
     /* v3.5 健康按最近 6 小时判定：旧错误不再让顶栏常红；
@@ -495,10 +542,14 @@
     PEPE: ['佩佩', 'peipei'], HYPE: ['hyperliquid'], ADA: ['艾达', 'aida', 'cardano'],
     LINK: ['链克', 'chainlink'], AVAX: ['雪崩', 'xuebeng', 'avalanche'],
     DOT: ['波卡', 'boka', 'polkadot'], LTC: ['莱特币', 'laite', 'litecoin'],
-    BCH: ['比特币现金', 'bitcoincash'], UNI: ['uniswap'], ATOM: ['cosmos'],
+    BCH: ['比特币现金', 'bitebijinxian', 'bitcoincash'],
+    ETC: ['以太坊经典', 'yitaifangjingdian', 'ethereumclassic'],
+    UNI: ['uniswap'], ATOM: ['cosmos'],
     NEAR: ['nearprotocol'], ARB: ['arbitrum'], OP: ['optimism'], SUI: ['sui'],
     TON: ['电报币', 'telegram'], TRX: ['波场', 'bochang', 'tron'],
-    SHIB: ['柴犬', 'chaiquan', 'shibainu'], WIF: ['dogwifhat'], BONK: ['bonk']
+    SHIB: ['柴犬', 'chaiquan', 'shibainu'], WIF: ['dogwifhat'], BONK: ['bonk'],
+    FIL: ['文件币', 'filecoin'], XLM: ['恒星币', 'hengxing', 'stellar'],
+    HBAR: ['hedera'], ICP: ['互联网计算机', 'internetcomputer']
   };
   function normalizeQuery(q) {
     return String(q == null ? '' : q).trim().toLowerCase().replace(/[\s\-_/]+/g, '');
@@ -879,8 +930,13 @@
           return origFetch.apply(this, arguments).then(function (res) {
             var dt = Date.now() - t0;
             if (res && !res.ok) {
+              /* v3.63：MEXC klines/Gate candlesticks 400 无此交易对预期补位，不记Bug */
+              if (isExpectedPairMiss(url, res.status)) { /* 豁免，不记录 */ }
+              /* v3.63：外部 AI 402 只记一次组（record 内归一合并） */
+              else if (isExternalAi402(url, res.status)) store.record({ kind: 'api', module: '网络',
+                message: AI_402_MSG });
               /* v3.51：Binance 400 -1121是无此交易对（已缓存降级），不记Bug */
-              if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
+              else if (res.status === 400 && /binance\.(com|vision)/.test(url) && res.clone) {
                 res.clone().json().then(function (j) {
                   if (Number(j && j.code) !== -1121) store.record({ kind: 'api', module: '网络',
                     message: '接口失败 HTTP ' + res.status + '：' + safeUrl });
@@ -1570,8 +1626,8 @@
    * 与行情 scoreDirection / 自动模拟同口径：强度=50+|score|/2，中性/数据不足不标。
    * 历史标注保留并回看之后走势（outcome），仅供复盘、非收益承诺。 */
   var INDICATOR_PRESETS = {
-    trend: { label: '趋势跟随', indicators: ['MA', 'BOLL', 'VOL', 'MACD'] },
-    momentum: { label: '动量突破', indicators: ['EMA', 'VOL', 'RSI', 'MACD'] },
+    trend: { label: '趋势跟随', indicators: ['MA', 'BOLL', 'VOL', 'VWAP'] },
+    momentum: { label: '动量突破', indicators: ['EMA', 'VOL', 'RSI', 'VWAP'] },
     volume: { label: '量价确认', indicators: ['VWAP', 'VOL', 'BOLL'] },
     clean: { label: '极简看盘', indicators: ['VOL'] }
   };
@@ -2101,10 +2157,11 @@
   function rsi14(closes) { if (closes.length < 15) return null; var g = 0, l = 0;
     for (var i = closes.length - 14; i < closes.length; i++) { var d = closes[i] - closes[i - 1];
       if (d > 0) g += d; else l -= d; }
-    if (!l) return 100; return Math.round(100 - 100 / (1 + (g / 14) / (l / 14))); }
+    if (!l && !g) return 50; if (!l) return 100;
+    return Math.max(0, Math.min(100, Math.round(100 - 100 / (1 + (g / 14) / (l / 14))))); }
   function buildChartContext(input) {
     input = input || {};
-    var cs = (input.candles || []).filter(function (c) { return c && isFinite(c.close); });
+    var cs = (input.candles || []).filter(function (c) { return c && isFinite(c.close) && c.close > 0; });
     var t = input.ticker || {}, last = cs[cs.length - 1] || {};
     var price = num(t.price) != null ? num(t.price) : num(last.close);
     var closes = cs.map(function (c) { return c.close; });
@@ -2123,7 +2180,11 @@
       for (var i = cs.length - 14; i < cs.length; i++) { var c = cs[i], pc = cs[i - 1].close;
         trs.push(Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc))); }
       atr = trs.reduce(function (a, v) { return a + v; }, 0) / trs.length; }
-    function ret(n) { var b = cs[cs.length - 1 - n]; return b && b.close ? (price - b.close) / b.close * 100 : null; }
+    function ret(n) { var b = cs[cs.length - 1 - n];
+      if (!b || !(b.close > 0) || !(price > 0)) return null;
+      /* v3.56 涨跌幅钳制:基数极小/脏数据不许报出天文数字 */
+      return Math.max(-99.9, Math.min(5000, (price - b.close) / b.close * 100)); }
+    function clampPct(v, lo, hi) { return v == null || !isFinite(v) ? null : Math.max(lo, Math.min(hi, v)); }
     var vols = cs.map(function (c) { return c.volume || 0; }).filter(function (v) { return v > 0; })
       .sort(function (a, b) { return a - b; });
     var medVol = vols.length ? vols[Math.floor(vols.length / 2)] : 0;
@@ -2154,7 +2215,7 @@
     return {
       version: VERSION, symbol: input.symbol || t.symbol || '--', period: input.period || '1h',
       at: input.at || Date.now(), source: input.source || '',
-      price: r2(price, 6), change24hPct: r2(num(t.change), 2),
+      price: r2(price, 6), change24hPct: r2(clampPct(num(t.change), -100, 5000), 2),
       returnsPct: { last12: r2(ret(12), 2), last24: r2(ret(24), 2), last48: r2(ret(48), 2) },
       candlesCount: cs.length,
       recentCandles: cs.slice(-12).map(function (c) { return [r2(c.open,6), r2(c.high,6), r2(c.low,6), r2(c.close,6), Math.round(c.volume || 0)]; }),
@@ -2163,11 +2224,11 @@
         macdCross: difPrev != null && deaPrev != null ? (difPrev <= deaPrev && dif > dea ? '刚金叉' : difPrev >= deaPrev && dif < dea ? '刚死叉' : dif > dea ? 'DIF在DEA上方' : 'DIF在DEA下方') : null,
         rsi14: rsi14(closes),
         boll: sd == null ? null : { upper: r2(mid + 2 * sd, 6), mid: r2(mid, 6), lower: r2(mid - 2 * sd, 6),
-          pctB: sd ? r2((price - (mid - 2 * sd)) / (4 * sd) * 100, 1) : null },
-        atr14: r2(atr, 6), atrPct: atr && price ? r2(atr / price * 100, 2) : null,
-        volRatio: r2(volRatio, 2) },
+          pctB: sd && price > 0 ? r2(clampPct((price - (mid - 2 * sd)) / (4 * sd) * 100, -100, 200), 1) : null },
+        atr14: r2(atr, 6), atrPct: atr && price ? r2(clampPct(atr / price * 100, 0, 200), 2) : null,
+        volRatio: r2(clampPct(volRatio, 0, 999), 2) },
       trend: trend ? { strongDown: trend.strongDown, strongUp: trend.strongUp,
-        aboveMa20: trend.up, chg48Pct: r2(trend.chg48, 2) } : null,
+        aboveMa20: trend.up, chg48Pct: r2(clampPct(trend.chg48, -99.9, 5000), 2) } : null,
       supports: supports, resistances: resistances,
       aiDirection: { direction: dir.direction, strength: dir.strength, score: dir.score,
         factors: dir.factors, invalidation: dir.invalidation },
@@ -2175,7 +2236,7 @@
       credibility: input.credibility != null ? input.credibility : null,
       risk: input.risk != null ? input.risk : null,
       consensus: input.consensus ? { score: Math.round(input.consensus.score),
-        longPct: input.consensus.longPct == null ? null : Math.round(input.consensus.longPct),
+        longPct: input.consensus.longPct == null ? null : Math.max(0, Math.min(100, Math.round(input.consensus.longPct))),
         stale: !!input.consensus.stale } : null,
       funding: input.funding || null,
       markers: markers,
@@ -2196,7 +2257,6 @@
       : '价格在 MA20 下方，短线偏空';
     var resonance = [];
     if (ind.ma7 != null && ind.ma25 != null) resonance.push(ind.ma7 > ind.ma25 ? 'MA7>MA25' : 'MA7<MA25');
-    if (ind.macdCross) resonance.push('MACD ' + ind.macdCross);
     if (ind.rsi14 != null) resonance.push('RSI ' + ind.rsi14 + (ind.rsi14 >= 70 ? '（超买区）' : ind.rsi14 <= 30 ? '（超卖区）' : ''));
     if (ind.boll && ind.boll.pctB != null) resonance.push('布林 %B ' + ind.boll.pctB + '%');
     var volTx = ind.volRatio == null ? '量能数据不足'
@@ -2225,7 +2285,7 @@
       return head + '。近12根 ' + sp(ctx.returnsPct.last12) + '、近48根 ' + sp(ctx.returnsPct.last48) +
         '，' + volTx + '；' + consTx + fundTx + '。' + bias + '，' + resonance.join('、') +
         '。这几项同向就是趋势延续，分歧就是震荡洗盘，别只看一根K线追单。';
-    var longCond = '做多要等：放量站上 ' + fp(ctx.resistances[0]) + '，或回踩 ' + fp(ctx.supports[0]) + ' 不破且 RSI/MACD 转强';
+    var longCond = '做多要等：放量站上 ' + fp(ctx.resistances[0]) + '，或回踩 ' + fp(ctx.supports[0]) + ' 不破且 RSI 转强/插针确认';
     var shortCond = '做空要等：反弹到 ' + fp(ctx.resistances[0]) + ' 受阻，或跌破 ' + fp(ctx.supports[0]) + ' 且放量';
     if (tr.strongDown) { longCond = '现在逆势抄底胜率低；真要做多，先等价格收复 MA20 并放量，或在 ' + fp(ctx.supports[0]) + ' 出现止跌结构再小仓试'; }
     if (tr.strongUp) { shortCond = '现在逆势做空胜率低；真要做空，先等跌破 MA20 并放量，或冲高到 ' + fp(ctx.resistances[0]) + ' 放量滞涨再考虑'; }
@@ -2252,6 +2312,7 @@
 
   var api = { version: VERSION, clampFabPos: clampFabPos, snapFabEdge: snapFabEdge, sanitize: sanitize, classifyModule: classifyModule,
     classifySeverity: classifySeverity, createBugStore: createBugStore,
+    isExpectedPairMiss: isExpectedPairMiss, isExternalAi402: isExternalAi402, AI_402_MSG: AI_402_MSG,
     buildOptimization: buildOptimization, bugMarkdown: bugMarkdown,
     optimizationMarkdown: optimizationMarkdown, store: store, esc: esc,
     fmtTime: fmtTime, fmtUsd: fmtUsd, MODULES: MODULES, COIN_ALIASES: COIN_ALIASES,

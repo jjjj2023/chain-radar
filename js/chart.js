@@ -1400,10 +1400,25 @@
       if (!huntingZones) return;
       var L = layout;
       [huntingZones.upper, huntingZones.lower].forEach(function (z) {
-        if (!z || z.hi < L.pMin || z.lo > L.pMax) return;
+        if (!z) return;
+        if (z.hi < L.pMin || z.lo > L.pMax) {
+          /* 带在可视范围外：边缘指示，不让用户以为没区 */
+          var above = z.lo > L.pMax;
+          var ey = above ? pane.y + 64 : pane.y + pane.h - 14; if (L.plotW < 430) ey += above ? 0 : -18;
+          var etext = (above ? '↑ ' : '↓ ') + (z.side === 'upper' ? '空头猎杀区 +' : '多头猎杀区 -') +
+            z.distPct.toFixed(2) + '% 强度' + z.strength + '（估算·' + (huntingZones.period || '') + '，在图外）';
+          ctx.font = 'bold 10px ' + FONT.slice(FONT.indexOf(' ') + 1);
+          var etw = Math.min(L.plotW - 8, ctx.measureText(etext).width + 10);
+          ctx.fillStyle = z.side === 'upper' ? 'rgba(120,20,20,0.88)' : 'rgba(8,90,55,0.88)';
+          ctx.fillRect(L.left + L.plotW - etw - 4, ey - 8, etw, 16);
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(etext, L.left + L.plotW - etw + 1, ey);
+          ctx.font = FONT;
+          return;
+        }
         var y1 = yOfPrice(Math.min(z.hi, L.pMax)), y2 = yOfPrice(Math.max(z.lo, L.pMin));
         var rgb = z.side === 'upper' ? '255,70,70' : '40,220,140';
-        var a = (z.swept ? 0.05 : 0.08) + (z.strength / 100) * (z.swept ? 0.08 : 0.22);
+        var a = (z.confirm ? 0.14 : z.swept ? 0.05 : 0.08) + (z.strength / 100) * (z.confirm ? 0.26 : z.swept ? 0.08 : 0.22);
         var grad = ctx.createLinearGradient(L.left, 0, L.left + L.plotW, 0);
         grad.addColorStop(0, 'rgba(' + rgb + ',' + (a * 0.45).toFixed(3) + ')');
         grad.addColorStop(1, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
@@ -1411,19 +1426,62 @@
         ctx.fillRect(L.left, Math.min(y1, y2), L.plotW, Math.max(4, Math.abs(y2 - y1)));
         ctx.fillStyle = 'rgba(' + rgb + ',0.75)';
         ctx.fillRect(L.left, yOfPrice(z.center) - 0.5, L.plotW, 1);
-        var text = (z.side === 'upper' ? '空头猎杀区 +' : '多头猎杀区 -') +
-          z.distPct.toFixed(2) + '% 强度' + z.strength +
-          (z.confirm ? ' · ' + z.confirm + '确认' : z.broke ? ' · 已突破' : z.swept ? ' · 已扫' : '') +
-          (z.tooClose && !z.broke ? ' · 太近风险高' : '');
+        var narrow = L.plotW < 430;
+        var text = narrow
+          ? (z.side === 'upper' ? '空猎 +' : '多猎 -') + z.distPct.toFixed(2) + '% 强' + z.strength +
+            (z.confirm ? ' 确认' : z.broke ? ' 突破' : z.swept ? ' 已扫' : '') + ' 估算'
+          : (z.side === 'upper' ? '空头猎杀区 +' : '多头猎杀区 -') +
+            z.distPct.toFixed(2) + '% 强度' + z.strength + ' 估算·' + (huntingZones.period || '') +
+            (z.confirm ? ' · ' + z.confirm + '确认' : z.broke ? ' · 已突破' : z.swept ? ' · 已扫' : '') +
+            (z.tooClose && !z.broke ? ' · 太近风险高' : '');
         ctx.font = 'bold 10px ' + FONT.slice(FONT.indexOf(' ') + 1);
         var tw = ctx.measureText(text).width + 10;
         var ly = Math.max(pane.y + 58, Math.min(pane.y + pane.h - 12, yOfPrice(z.center)));
+        /* v3.56 标签避让:上下带靠太近时上移/下移错开,窄屏左右分置不重叠挡字 */
+        var other = z.side === 'upper' ? huntingZones.lower : huntingZones.upper;
+        if (other && Math.abs(yOfPrice(other.center) - yOfPrice(z.center)) < 34)
+          ly += z.side === 'upper' ? -13 : 13;
+        ly = Math.max(pane.y + 50, Math.min(pane.y + pane.h - 10, ly));
         ctx.fillStyle = z.side === 'upper' ? 'rgba(120,20,20,0.88)' : 'rgba(8,90,55,0.88)';
-        ctx.fillRect(L.left + L.plotW - tw - 4, ly - 8, tw, 16);
+        tw = Math.min(tw, L.plotW - 8);
+        var lx = (narrow && z.side === 'lower') ? L.left + 4 : Math.max(L.left + 2, L.left + L.plotW - tw - 4);
+        ctx.fillRect(lx, ly - 8, tw, 16);
         ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(text, L.left + L.plotW - tw + 1, ly);
+        ctx.fillText(text, lx + 5, ly);
         ctx.font = FONT;
       });
+      /* 阶段1 真实(HL)清算带：黄虚线框+标签，与红绿估算带分开；
+         只HL一所样本地址真实仓位聚合，非全市场。无数据不画不冒充。 */
+      var real = huntingZones.real;
+      if (real && real.available && real.nearest) {
+        [real.nearest.upper, real.nearest.lower].forEach(function (b) {
+          if (!b || b.priceHi < L.pMin || b.priceLo > L.pMax) return;
+          var ry1 = yOfPrice(Math.min(b.priceHi, L.pMax));
+          var ry2 = yOfPrice(Math.max(b.priceLo, L.pMin));
+          ctx.save();
+          ctx.fillStyle = 'rgba(255,209,102,0.10)';
+          ctx.fillRect(L.left, Math.min(ry1, ry2), L.plotW, Math.max(3, Math.abs(ry2 - ry1)));
+          ctx.strokeStyle = 'rgba(255,209,102,0.9)';
+          ctx.setLineDash([5, 4]); ctx.lineWidth = 1;
+          ctx.strokeRect(L.left + 0.5, Math.min(ry1, ry2) + 0.5,
+            L.plotW - 1, Math.max(3, Math.abs(ry2 - ry1)));
+          ctx.setLineDash([]);
+          var usd = b.notionalUsd >= 1e4
+            ? '$' + (b.notionalUsd / 1e4).toFixed(1).replace(/\.0$/, '') + '万'
+            : '$' + Math.round(b.notionalUsd);
+          var rtext = '真实(HL) ' + (b.side === 'upper' ? '空清 +' : '多清 -') +
+            b.distPct.toFixed(2) + '% ' + usd + ' ' + b.count + '仓';
+          ctx.font = 'bold 10px ' + FONT.slice(FONT.indexOf(' ') + 1);
+          var rtw = Math.min(L.plotW - 8, ctx.measureText(rtext).width + 10);
+          var rly = Math.max(pane.y + 58, Math.min(pane.y + pane.h - 12, yOfPrice(b.center)));
+          ctx.fillStyle = 'rgba(90,64,0,0.92)';
+          ctx.fillRect(L.left + 4, rly - 8, rtw, 16);
+          ctx.fillStyle = '#ffd166'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(rtext, L.left + 9, rly);
+          ctx.font = FONT;
+          ctx.restore();
+        });
+      }
     }
     /* ----- 清算热力带 ----- */
     function drawLiquidationHeat(pane) {
